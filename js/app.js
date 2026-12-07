@@ -44,10 +44,12 @@ import {
 } from "./storage.js";
 
 let state = null;
-let activeTab = "today";
+let activeTab = "today"; // "today" | "plan" | "arcade" | "status"
 let planTrackView = "theory"; // "theory" | "sr"
-let planFilter = "all"; // "all" | "remaining" | "overdue" | "done"
-const expandedWeeks = new Set();
+let selectedMonthFilter = "current"; // "current" | "p1".."p6" | "all"
+let activeWeekId = null; // null = Roadmap list, string = focused Single-Week Mission View
+let parentEditMode = false;
+
 const openTrickIds = new Set();
 
 // Focus Timer state
@@ -94,53 +96,87 @@ function getWeekdayFocus(date = new Date()) {
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const day = dayNames[date.getDay()];
   const map = state.settings.weeklySchedule || {};
-  const label = map[day] || "Theory or Sight-Reading";
-  const isSrDay = day === "Tue" || day === "Thu";
-  return { day, label, isSrDay };
+  return { day, label: map[day] || "Theory or Sight-Reading" };
 }
 
-// ---------- TOPBAR & TAB SWITCHING ----------
-function updateTopbar() {
-  const subtitle = document.getElementById("topbar-subtitle");
-  const xpChip = document.getElementById("topbar-xp");
-  const muteBtn = document.getElementById("mute-btn");
+// ---------- CHROME / SIDEBAR / TAB SWITCHING ----------
+function updateChrome() {
+  const pace = computePaceStatus(state, todayISO());
   const levelInfo = getPlayerLevel(state.gamification.xp || 0);
+  const vaultCount = (state.gamification.mistakeVault || []).length;
 
-  if (subtitle) {
-    subtitle.textContent = `${state.settings.studentName} · Level 6 Theory`;
+  const sidebarSub = document.getElementById("sidebar-subtitle");
+  if (sidebarSub) sidebarSub.textContent = `${state.settings.studentName} · L6 Plan`;
+
+  const roadmapBadge = document.getElementById("nav-roadmap-badge");
+  if (roadmapBadge) roadmapBadge.textContent = `${pace.completedTasks}/${pace.totalTasks}`;
+
+  const vaultBadge = document.getElementById("nav-vault-badge");
+  if (vaultBadge) {
+    vaultBadge.textContent = String(vaultCount);
+    vaultBadge.classList.toggle("hidden", vaultCount === 0);
   }
-  if (xpChip) {
-    xpChip.textContent = `${levelInfo.current.badge} ${state.gamification.xp || 0} XP`;
-  }
-  if (muteBtn) {
-    muteBtn.textContent = state.settings.muted ? "🔇" : "🔊";
-  }
+
+  const sidebarXp = document.getElementById("sidebar-xp");
+  if (sidebarXp) sidebarXp.textContent = `★ ${state.gamification.xp || 0} XP`;
+
+  const mobileXp = document.getElementById("mobile-xp");
+  if (mobileXp) mobileXp.textContent = `★ ${state.gamification.xp || 0}`;
+
+  const muteIco = document.getElementById("mute-ico");
+  const muteLabel = document.getElementById("mute-label");
+  const mobileMute = document.getElementById("mobile-mute-btn");
+  if (muteIco) muteIco.textContent = state.settings.muted ? "🔇" : "🔊";
+  if (muteLabel) muteLabel.textContent = state.settings.muted ? "Sound Off" : "Sound On";
+  if (mobileMute) mobileMute.textContent = state.settings.muted ? "🔇" : "🔊";
+
+  // Keep player level info fresh in title
+  const brandSub = document.getElementById("sidebar-subtitle");
+  if (brandSub) brandSub.textContent = `${levelInfo.current.badge} ${state.settings.studentName}`;
 }
 
 function switchTab(tabName) {
   activeTab = tabName;
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
+  if (tabName !== "plan") {
+    activeWeekId = null;
+  }
+  document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
   document.querySelectorAll(".view").forEach((v) => {
     v.classList.toggle("active", v.id === `view-${tabName}`);
   });
+  window.scrollTo({ top: 0, behavior: "smooth" });
   renderApp();
 }
 
-// ---------- RENDER TASK ROW ----------
-function renderTaskRow(task, { showWeekControls = false, weekIndex = 0 } = {}) {
+function openWeekMission(weekId) {
+  activeWeekId = weekId;
+  activeTab = "plan";
+  planTrackView = "theory";
+  document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === "plan");
+  });
+  document.querySelectorAll(".view").forEach((v) => {
+    v.classList.toggle("active", v.id === "view-plan");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  renderApp();
+}
+
+// ---------- SHARED TASK ROW ----------
+function renderTaskRow(task, { allowEditControls = false, weekIndex = 0 } = {}) {
   const complete = task.status === "done";
   const skipped = task.status === "skipped";
   const isTrickOpen = openTrickIds.has(task.id);
   const checkSymbol = complete ? "✓" : skipped ? "↷" : "";
 
-  const moveButtons = showWeekControls
+  const editBtns = allowEditControls
     ? `
-      <button type="button" class="btn btn-sm" data-action="move-up" data-task="${task.id}" ${weekIndex <= 0 ? "disabled" : ""} title="Move to previous week">↑ Wk</button>
-      <button type="button" class="btn btn-sm" data-action="move-down" data-task="${task.id}" ${weekIndex >= state.weeks.length - 1 ? "disabled" : ""} title="Move to next week">↓ Wk</button>
-      <button type="button" class="btn btn-sm" data-action="edit-task" data-task="${task.id}">Edit</button>
-      <button type="button" class="btn btn-sm btn-danger" data-action="delete-task" data-task="${task.id}">Del</button>
+      <button type="button" class="btn-chess-stone btn-sm" data-action="move-up" data-task="${task.id}" ${weekIndex <= 0 ? "disabled" : ""}>↑ Wk</button>
+      <button type="button" class="btn-chess-stone btn-sm" data-action="move-down" data-task="${task.id}" ${weekIndex >= state.weeks.length - 1 ? "disabled" : ""}>↓ Wk</button>
+      <button type="button" class="btn-chess-stone btn-sm" data-action="edit-task" data-task="${task.id}">Edit</button>
+      <button type="button" class="btn-chess-danger btn-sm" data-action="delete-task" data-task="${task.id}">Del</button>
     `
     : "";
 
@@ -151,28 +187,28 @@ function renderTaskRow(task, { showWeekControls = false, weekIndex = 0 } = {}) {
       </button>
       <div class="task-body">
         <div class="task-title">${escapeHtml(task.title)}</div>
-        <div class="resource-pointer">📍 ${escapeHtml(task.resourcePointer)}</div>
+        <div class="where-tag">📍 ${escapeHtml(task.resourcePointer)}</div>
         <div class="task-actions">
           ${
+            task.quizTopicId
+              ? `<button type="button" class="btn-chess-green btn-sm" data-action="launch-quiz" data-quiz="${escapeHtml(task.quizTopicId)}">Play Quiz →</button>`
+              : ""
+          }
+          ${
             task.trickHint
-              ? `<button type="button" class="btn btn-sm btn-amber" data-action="toggle-trick" data-task="${task.id}">${isTrickOpen ? "Hide Trick" : "💡 Trick"}</button>`
+              ? `<button type="button" class="btn-chess-stone btn-sm" data-action="toggle-trick" data-task="${task.id}">${isTrickOpen ? "Hide Trick" : "💡 Trick"}</button>`
               : ""
           }
           ${
             task.skippable && task.status === "todo"
-              ? `<button type="button" class="btn btn-sm" data-action="skip-task" data-task="${task.id}">Skip (Mastered)</button>`
+              ? `<button type="button" class="btn-chess-stone btn-sm" data-action="skip-task" data-task="${task.id}">Skip (Mastered)</button>`
               : ""
           }
-          ${
-            task.quizTopicId
-              ? `<button type="button" class="btn btn-sm btn-primary" data-action="launch-quiz" data-quiz="${escapeHtml(task.quizTopicId)}">Play Quiz →</button>`
-              : ""
-          }
-          ${moveButtons}
+          ${editBtns}
         </div>
         ${
           isTrickOpen && task.trickHint
-            ? `<div class="trick-box">💡 <strong>Shortcut:</strong> ${escapeHtml(task.trickHint)}</div>`
+            ? `<div class="trick-note">💡 ${escapeHtml(task.trickHint)}</div>`
             : ""
         }
       </div>
@@ -180,12 +216,11 @@ function renderTaskRow(task, { showWeekControls = false, weekIndex = 0 } = {}) {
   `;
 }
 
-// ---------- VIEW 1: TODAY ----------
+// ---------- VIEW 1: HOME (CALM CHESS.COM ENTRY HUB) ----------
 function renderTodayView() {
   const el = document.getElementById("view-today");
   const today = todayISO();
   const pace = computePaceStatus(state, today);
-  const levelInfo = getPlayerLevel(state.gamification.xp || 0);
   const currentWeek = state.weeks[pace.currentWeekIndex];
   const weekRange = getWeekDateRange(state.settings.startDate, pace.currentWeekIndex);
   const weekTasks = currentWeek
@@ -194,7 +229,6 @@ function renderTodayView() {
   const weekDone = weekTasks.filter(isTheoryTaskComplete).length;
   const allWeekDone = weekTasks.length > 0 && weekDone === weekTasks.length;
 
-  const pacePillClass = `pill-${pace.status}`;
   const paceText =
     pace.status === "ahead"
       ? `🚀 Ahead by ${Math.abs(pace.deltaWeeks)} wk`
@@ -202,317 +236,354 @@ function renderTodayView() {
       ? `🐢 Behind by ${Math.abs(pace.deltaWeeks)} wk`
       : "✅ On Track";
 
-  const weekdayInfo = getWeekdayFocus();
+  const ctaLabel = allWeekDone
+    ? `Review Week ${currentWeek.weekNumber} (${weekDone}/${weekTasks.length} Done) →`
+    : weekDone > 0
+    ? `Continue Week ${currentWeek.weekNumber} (${weekDone}/${weekTasks.length} Done) →`
+    : `Open Week ${currentWeek.weekNumber} Checklist →`;
+
   const nextSr = state.srTrack.find((s) => s.status !== "done");
   const vaultCount = (state.gamification.mistakeVault || []).length;
-
+  const weekday = getWeekdayFocus();
   const mins = String(Math.floor(timerSecondsLeft / 60)).padStart(2, "0");
   const secs = String(timerSecondsLeft % 60).padStart(2, "0");
 
+  // 3-week preview window centered around current week
+  const startPreview = Math.max(0, Math.min(state.weeks.length - 3, pace.currentWeekIndex - 1));
+  const previewWeeks = state.weeks.slice(startPreview, startPreview + 3);
+
   el.innerHTML = `
-    <div class="card hero-banner">
-      <div class="hero-top">
+    <!-- Calm White Hero Card with ONE Dominant Green CTA -->
+    <section class="card" style="padding:24px;">
+      <div class="card-head">
         <div>
-          <div class="hero-kicker">Level 6 Theory · 6-Month Project</div>
-          <div class="hero-heading">${escapeHtml(state.settings.studentName)}</div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:4px;">
-            <span class="pill ${pacePillClass}">${paceText}</span>
-            ${
-              pace.status === "behind" || pace.overdueCount > 0
-                ? `<button type="button" class="btn btn-sm btn-amber" id="today-rebalance-btn">⚡ Auto-Rebalance (${pace.overdueCount} overdue)</button>`
-                : ""
-            }
-          </div>
+          <div class="kicker">Week ${currentWeek ? currentWeek.weekNumber : 1} of ${state.weeks.length} · ${weekRange.label}</div>
+          <h1 class="h1" style="margin-top:4px;">${escapeHtml(currentWeek ? currentWeek.title : "Welcome!")}</h1>
         </div>
-        <div style="text-align:right;">
-          <div class="hero-kicker">${levelInfo.current.badge} ${escapeHtml(levelInfo.current.title)}</div>
-          <div style="font-size:0.84rem; opacity:0.92;">${state.gamification.xp || 0} XP${levelInfo.next ? ` · Next at ${levelInfo.next.minXp}` : " · Max Level!"}</div>
-          <div class="xp-bar-track" style="width:165px;">
-            <div class="xp-bar-fill" style="width:${levelInfo.progressPct}%"></div>
-          </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="pill pill-${pace.status}">${paceText}</span>
+          <span class="pill pill-stone">${pace.daysToExam >= 0 ? `${pace.daysToExam}d to L6 Exam` : "Exam Week"}</span>
         </div>
       </div>
-
-      <div class="hero-stats">
-        <div class="hero-stat-box">
-          <div class="hero-stat-val">${pace.daysToExam >= 0 ? `${pace.daysToExam} days` : "Exam Week!"}</div>
-          <div class="hero-stat-lbl">To L6 Exam (${state.settings.targetExamDate})</div>
-        </div>
-        <div class="hero-stat-box">
-          <div class="hero-stat-val">${pace.completedTasks} / ${pace.totalTasks}</div>
-          <div class="hero-stat-lbl">Theory Tasks (${pace.overallPct}%)</div>
-        </div>
-        <div class="hero-stat-box">
-          <div class="hero-stat-val">${pace.srProgress.completed} / ${pace.srProgress.total}</div>
-          <div class="hero-stat-lbl">Four Star SR Sets (12-mo)</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">📌 Week ${currentWeek ? currentWeek.weekNumber : 1}: ${escapeHtml(currentWeek ? currentWeek.title : "")}</h2>
-          <div class="muted">${weekRange.label} · Finish at your own pace during the week</div>
-        </div>
-        <span class="pill pill-neutral">${weekDone}/${weekTasks.length} Done</span>
-      </div>
-
-      ${
-        allWeekDone
-          ? `<div class="celebrate-banner">🎉 Week ${currentWeek.weekNumber} Mission Complete! Enjoy free days or jump ahead in Project Plan.</div>`
-          : ""
-      }
 
       ${
         currentWeek?.focusTip
-          ? `<div class="trick-box" style="margin-bottom:12px;">🎯 <strong>Week Tip:</strong> ${escapeHtml(currentWeek.focusTip)}</div>`
-          : ""
+          ? `<p class="muted" style="margin:10px 0 18px; font-weight:700;">🎯 ${escapeHtml(currentWeek.focusTip)}</p>`
+          : `<div style="height:14px;"></div>`
       }
 
-      <div class="task-list">
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+        <button type="button" class="btn-chess-green btn-lg" data-open-week="${currentWeek ? currentWeek.id : ""}">
+          ${escapeHtml(ctaLabel)}
+        </button>
         ${
-          weekTasks.length > 0
-            ? weekTasks.map((t) => renderTaskRow(t)).join("")
-            : `<div class="muted">This is a Break / Catch-Up week — rest up or check Project Plan to pull a task early!</div>`
+          pace.status === "behind" || pace.overdueCount > 0
+            ? `<button type="button" class="btn-chess-amber" id="today-rebalance-btn">⚡ Catch Up &amp; Rebalance (${pace.overdueCount} overdue)</button>`
+            : ""
         }
       </div>
-    </div>
+    </section>
 
-    <div class="two-col">
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title">📅 ${weekdayInfo.day}'s 10-Min Focus</h3>
-          <span class="pill pill-neutral">${escapeHtml(weekdayInfo.label)}</span>
+    <!-- 2 Clean Doorway Cards -->
+    <section class="grid-2">
+      <button type="button" class="doorway-card" data-tab="arcade">
+        <div class="doorway-icon">🎮</div>
+        <div>
+          <div class="h2">Play Theory Quizzes</div>
+          <div class="muted" style="margin-top:3px;">
+            ${
+              vaultCount > 0
+                ? `${vaultCount} mistake${vaultCount === 1 ? "" : "s"} waiting in Mistake Vault, plus 6 quick games.`
+                : "6 short games: Key Sigs, Rule of 9, Cadences, Rhythm & Echo Piano."
+            }
+          </div>
         </div>
-        ${
-          nextSr
-            ? `
-              <div class="task-row ${nextSr.status === "done" ? "is-complete" : ""}">
-                <button type="button" class="check-btn" data-action="toggle-sr" data-sr="${nextSr.id}" aria-label="Check off Four Star set"></button>
-                <div class="task-body">
-                  <div class="task-title">Sight-Reading &amp; Playback: ${escapeHtml(nextSr.title)}</div>
-                  <div class="resource-pointer">📖 ${escapeHtml(nextSr.resourcePointer)}</div>
-                  <div class="muted" style="margin-top:5px;">Focus: ${escapeHtml(nextSr.focus)}</div>
-                </div>
-              </div>
-            `
-            : `<div class="celebrate-banner">🌟 All Four Star Sight-Reading checkpoints complete!</div>`
-        }
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-          <button type="button" class="btn btn-teal" data-action="launch-quiz" data-quiz="echo_piano:All">🎹 Echo Piano (Playback Game)</button>
+      </button>
+
+      <div class="doorway-card" style="cursor:default;">
+        <div class="doorway-icon sky">🎹</div>
+        <div style="flex:1; min-width:0;">
+          <div class="h2">Sight-Reading &amp; Playback</div>
           ${
-            vaultCount > 0
-              ? `<button type="button" class="btn btn-amber" data-action="launch-quiz" data-quiz="mistake_vault">✨ Clear Mistake Vault (${vaultCount})</button>`
-              : ""
+            nextSr
+              ? `
+                <div class="muted" style="margin-top:3px;">Next: <strong>${escapeHtml(nextSr.title)}</strong> (${escapeHtml(nextSr.period)})</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                  <button type="button" class="btn-chess-stone btn-sm" data-action="toggle-sr" data-sr="${nextSr.id}">✓ Mark Done</button>
+                  <button type="button" class="link-btn" id="home-open-sr-btn">View 12-Mo Track →</button>
+                </div>
+              `
+              : `<div class="muted" style="margin-top:3px;">All 18 Four Star sets complete!</div>`
           }
         </div>
       </div>
+    </section>
 
-      <div class="card">
-        <div class="card-header">
-          <h3 class="card-title">⏱️ 10-Min Focus Timer</h3>
-        </div>
-        <div class="muted">Short burst = zero burnout. Stop when the bell rings!</div>
-        <div class="timer-display" id="focus-timer-display">${mins}:${secs}</div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm" data-timer-set="300">5m</button>
-          <button type="button" class="btn btn-sm" data-timer-set="600">10m</button>
-          <button type="button" class="btn btn-sm" data-timer-set="900">15m</button>
-          <button type="button" class="btn btn-sm btn-primary" id="timer-toggle-btn">${timerIntervalId ? "Pause" : "Start"}</button>
-          <button type="button" class="btn btn-sm" id="timer-reset-btn">Reset</button>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// ---------- VIEW 2: PROJECT PLAN ----------
-function renderPlanView() {
-  const el = document.getElementById("view-plan");
-  const today = todayISO();
-  const pace = computePaceStatus(state, today);
-
-  if (expandedWeeks.size === 0 && state.weeks[pace.currentWeekIndex]) {
-    expandedWeeks.add(state.weeks[pace.currentWeekIndex].id);
-  }
-
-  const timelineHtml = `
-    <div class="card">
-      <div class="card-header">
+    <!-- Compact 10-Min Focus Timer Strip -->
+    <section class="card">
+      <div class="timer-strip">
         <div>
-          <h2 class="card-title">🗺️ 6-Month Theory Roadmap</h2>
-          <div class="muted">Currently in Week ${pace.currentWeekIndex + 1} of ${state.weeks.length} · Velocity: ${pace.currentVelocity} tasks/wk (need ${pace.tasksPerWeekNeeded}/wk)</div>
+          <div class="kicker">${weekday.day}'s Focus · ${escapeHtml(weekday.label)}</div>
+          <div class="timer-digits" id="focus-timer-display">${mins}:${secs}</div>
         </div>
-        <span class="pill pill-${pace.status}">${pace.overallPct}% Done</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="300">5m</button>
+          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="600">10m</button>
+          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="900">15m</button>
+          <button type="button" class="btn-chess-green btn-sm" id="timer-toggle-btn">${timerIntervalId ? "Pause" : "Start Timer"}</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="timer-reset-btn">Reset</button>
+        </div>
       </div>
-      <div class="timeline-bar">
-        ${pace.phaseProgress
-          .map((p, idx) => {
-            const currentPhaseId = state.weeks[pace.currentWeekIndex]?.phaseId;
+    </section>
+
+    <!-- Calm 3-Week Path Snapshot -->
+    <section class="card">
+      <div class="card-head" style="margin-bottom:14px;">
+        <h2 class="h2">Your 24-Week Path</h2>
+        <button type="button" class="link-btn" data-tab="plan">View Full Roadmap →</button>
+      </div>
+      <div class="grid-3">
+        ${previewWeeks
+          .map((w) => {
+            const wTasks = state.tasks.filter((t) => t.weekId === w.id && t.track === "theory");
+            const wDone = wTasks.filter(isTheoryTaskComplete).length;
+            const pct = wTasks.length ? Math.round((wDone / wTasks.length) * 100) : w.isBreakWeek ? 100 : 0;
+            const isComplete = wTasks.length > 0 && wDone === wTasks.length;
+            const isCurrent = w.id === currentWeek?.id;
             return `
-              <div class="timeline-seg ${currentPhaseId === p.id ? "is-current" : ""}">
-                <div class="timeline-seg-title">${escapeHtml(p.shortName)}</div>
-                <div class="muted" style="font-size:0.74rem;">${p.completed}/${p.total} (${p.pct}%)</div>
-                <div class="timeline-seg-bar">
-                  <div class="timeline-seg-fill" style="width:${p.pct}%; background:${p.color};"></div>
+              <div class="card-soft" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; ${isCurrent ? "border-color:var(--green);" : ""}">
+                <div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+                    <span class="pill pill-dark">Week ${w.weekNumber}</span>
+                    ${
+                      isComplete
+                        ? `<span class="pill pill-done">✓ Done</span>`
+                        : isCurrent
+                        ? `<span class="pill pill-on_track">Now</span>`
+                        : `<span class="muted" style="font-size:0.8rem; font-weight:800;">${wDone}/${wTasks.length}</span>`
+                    }
+                  </div>
+                  <div style="font-weight:900; font-size:0.96rem;">${escapeHtml(w.title)}</div>
+                  <div class="bar-track" style="margin-top:8px;">
+                    <div class="bar-fill" style="width:${pct}%"></div>
+                  </div>
                 </div>
+                <button type="button" class="${isComplete ? "btn-chess-stone" : "btn-chess-green"} btn-sm" data-open-week="${w.id}">
+                  ${isComplete ? "Review" : wDone > 0 ? "Continue" : "Open Week"}
+                </button>
               </div>
             `;
           })
           .join("")}
       </div>
-    </div>
+    </section>
   `;
+}
 
-  const controlsHtml = `
-    <div class="card no-print">
-      <div class="card-header">
-        <h3 class="card-title">🛠️ Adjust Schedule &amp; Track</h3>
-        <div class="filter-row">
-          <button type="button" class="seg-btn ${planTrackView === "theory" ? "active" : ""}" data-track-view="theory">6-Mo Theory Plan (${state.weeks.length} Wks)</button>
-          <button type="button" class="seg-btn ${planTrackView === "sr" ? "active" : ""}" data-track-view="sr">12-Mo Sight-Reading Track</button>
+// ---------- VIEW 2: ROADMAP (PATH LIST -> FOCUSED SINGLE-WEEK VIEW) ----------
+function renderPlanView() {
+  const el = document.getElementById("view-plan");
+  const today = todayISO();
+  const pace = computePaceStatus(state, today);
+
+  // Layer 2: Focused Single-Week Mission View
+  if (activeWeekId) {
+    const weekIdx = state.weeks.findIndex((w) => w.id === activeWeekId);
+    const week = state.weeks[weekIdx];
+    if (!week) {
+      activeWeekId = null;
+      renderPlanView();
+      return;
+    }
+
+    const range = getWeekDateRange(state.settings.startDate, weekIdx);
+    const wTasks = state.tasks.filter((t) => t.weekId === week.id && t.track === "theory");
+    const wDone = wTasks.filter(isTheoryTaskComplete).length;
+    const pct = wTasks.length ? Math.round((wDone / wTasks.length) * 100) : 100;
+    const allDone = wTasks.length > 0 && wDone === wTasks.length;
+
+    const prevWeek = weekIdx > 0 ? state.weeks[weekIdx - 1] : null;
+    const nextWeek = weekIdx < state.weeks.length - 1 ? state.weeks[weekIdx + 1] : null;
+
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="btn-chess-stone btn-sm" id="back-to-roadmap-btn">← Roadmap</button>
+            <span class="pill pill-dark">Week ${week.weekNumber} of ${state.weeks.length}</span>
+            <span class="muted" style="font-weight:800;">${range.label}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${
+              parentEditMode
+                ? `<button type="button" class="btn-chess-green btn-sm" id="add-task-for-week-btn" data-week="${week.id}">+ Add Task</button>`
+                : ""
+            }
+            <span class="pill ${allDone ? "pill-done" : "pill-stone"}">${wDone}/${wTasks.length} Done</span>
+          </div>
         </div>
+
+        <h1 class="h1" style="margin:12px 0 10px;">${escapeHtml(week.title)}</h1>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${pct}%"></div>
+        </div>
+
+        ${
+          week.focusTip
+            ? `<div class="trick-note" style="margin-top:14px;">🎯 <strong>Week Tip:</strong> ${escapeHtml(week.focusTip)}</div>`
+            : ""
+        }
+      </div>
+
+      ${
+        allDone
+          ? `<div class="celebrate-box">🎉 Week ${week.weekNumber} Complete! Great work — take a break or jump to the next week.</div>`
+          : ""
+      }
+
+      <div class="card">
+        <div class="task-list">
+          ${
+            wTasks.length > 0
+              ? wTasks.map((t) => renderTaskRow(t, { allowEditControls: parentEditMode, weekIndex: weekIdx })).join("")
+              : `<div class="muted">This is a Break / Catch-Up week — no tasks scheduled.</div>`
+          }
+        </div>
+        ${
+          week.isBreakWeek && wTasks.length === 0 && parentEditMode
+            ? `<div style="margin-top:14px;"><button type="button" class="btn-chess-danger btn-sm" data-action="remove-break" data-week="${week.id}">Remove Empty Break Week</button></div>`
+            : ""
+        }
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:10px;">
+        <button type="button" class="btn-chess-stone" ${prevWeek ? `data-open-week="${prevWeek.id}"` : "disabled"}>
+          ← ${prevWeek ? `Week ${prevWeek.weekNumber}` : "Start"}
+        </button>
+        <button type="button" class="btn-chess-green" ${nextWeek ? `data-open-week="${nextWeek.id}"` : "disabled"}>
+          ${nextWeek ? `Next: Week ${nextWeek.weekNumber} →` : "End of Plan"}
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  // Layer 1: Calm Roadmap List
+  const currentPhaseId = state.weeks[pace.currentWeekIndex]?.phaseId || "p1";
+  const overdueSet = new Set(pace.overdueTaskIds);
+
+  const headerHtml = `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h1 class="h1">Roadmap</h1>
+          <div class="muted">
+            ${
+              planTrackView === "theory"
+                ? `24-Week Level 6 Theory Plan · ${pace.completedTasks}/${pace.totalTasks} tasks done (${pace.overallPct}%)`
+                : `12-Month Four Star Sight-Reading & Playback · ${pace.srProgress.completed}/${pace.srProgress.total} sets done`
+            }
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          ${parentEditMode ? `<span class="pill pill-amber">Edit Mode ON</span>` : ""}
+          <button type="button" class="btn-chess-stone btn-sm" id="roadmap-parents-btn">🛠️ Parent Tools</button>
+        </div>
+      </div>
+
+      <div class="seg-row" style="margin-top:14px;">
+        <button type="button" class="seg-pill ${planTrackView === "theory" ? "active" : ""}" data-track-view="theory">📘 6-Mo Theory (${state.weeks.length} Wks)</button>
+        <button type="button" class="seg-pill ${planTrackView === "sr" ? "active" : ""}" data-track-view="sr">🎹 12-Mo Sight-Reading</button>
       </div>
 
       ${
         planTrackView === "theory"
           ? `
-            <div class="toolbar">
-              <label class="field">
-                Start Date
-                <input type="date" class="input" id="plan-start-date" value="${state.settings.startDate}"/>
-              </label>
-              <label class="field">
-                Target Exam Date
-                <input type="date" class="input" id="plan-exam-date" value="${state.settings.targetExamDate}"/>
-              </label>
-              <button type="button" class="btn btn-sm" id="shift-minus-btn">⏪ Shift -1 Wk</button>
-              <button type="button" class="btn btn-sm" id="shift-plus-btn">⏩ Shift +1 Wk</button>
-              <button type="button" class="btn btn-sm btn-primary" id="rebalance-btn">⚡ Auto-Rebalance</button>
-              <button type="button" class="btn btn-sm btn-amber" id="add-break-btn">🏖️ + Break Week</button>
-              <button type="button" class="btn btn-sm btn-teal" id="add-task-btn">+ Add Task</button>
-            </div>
-            <div class="filter-row" style="margin-top:12px;">
-              ${["all", "remaining", "overdue", "done"]
-                .map(
-                  (f) => `<button type="button" class="seg-btn ${planFilter === f ? "active" : ""}" data-plan-filter="${f}">${
-                    f === "all" ? "All Weeks" : f === "remaining" ? "Remaining" : f === "overdue" ? `Overdue (${pace.overdueCount})` : "Completed / Skipped"
-                  }</button>`
-                )
-                .join("")}
+            <div class="seg-row" style="margin-top:10px;">
+              <button type="button" class="seg-pill ${selectedMonthFilter === "current" ? "active" : ""}" data-month-filter="current">Current Month</button>
+              ${PHASES.map(
+                (p, i) =>
+                  `<button type="button" class="seg-pill ${selectedMonthFilter === p.id ? "active" : ""}" data-month-filter="${p.id}">M${i + 1}</button>`
+              ).join("")}
+              <button type="button" class="seg-pill ${selectedMonthFilter === "all" ? "active" : ""}" data-month-filter="all">All (${state.weeks.length})</button>
             </div>
           `
-          : `<div class="muted">Four Star Sight-Reading &amp; Playback runs on a relaxed 12-month timeline (Tue/Thu, 10 min/day) and stays separate from your 6-month Theory deadline.</div>`
+          : ""
       }
     </div>
   `;
 
   if (planTrackView === "sr") {
-    const srCards = state.srTrack
+    const srHtml = state.srTrack
       .map(
         (item) => `
           <div class="task-row ${item.status === "done" ? "is-complete" : ""}">
-            <button type="button" class="check-btn" data-action="toggle-sr" data-sr="${item.id}" aria-label="Toggle sight-reading milestone">
+            <button type="button" class="check-btn" data-action="toggle-sr" data-sr="${item.id}" aria-label="Toggle Four Star set">
               ${item.status === "done" ? "✓" : ""}
             </button>
             <div class="task-body">
               <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span class="task-title">${escapeHtml(item.title)}</span>
-                <span class="pill pill-neutral">${escapeHtml(item.period)}</span>
+                <span class="pill pill-stone">${escapeHtml(item.period)}</span>
               </div>
-              <div class="resource-pointer">📖 ${escapeHtml(item.resourcePointer)}</div>
-              <div class="muted" style="margin-top:4px;">${escapeHtml(item.focus)}</div>
+              <div class="where-tag">📖 ${escapeHtml(item.resourcePointer)}</div>
+              <div class="muted" style="margin-top:5px;">${escapeHtml(item.focus)}</div>
             </div>
           </div>
         `
       )
       .join("");
 
-    el.innerHTML = `${timelineHtml}${controlsHtml}<div class="card"><div class="task-list">${srCards}</div></div>`;
+    el.innerHTML = `${headerHtml}<div class="card"><div class="task-list">${srHtml}</div></div>`;
     return;
   }
 
-  const overdueSet = new Set(pace.overdueTaskIds);
-  const weekCardsHtml = state.weeks
-    .map((week, idx) => {
+  const targetPhase = selectedMonthFilter === "current" ? currentPhaseId : selectedMonthFilter;
+  const visibleWeeks = state.weeks
+    .map((w, idx) => ({ w, idx }))
+    .filter(({ w }) => targetPhase === "all" || w.phaseId === targetPhase);
+
+  const cardsHtml = visibleWeeks
+    .map(({ w, idx }) => {
       const range = getWeekDateRange(state.settings.startDate, idx);
-      const rawTasks = state.tasks.filter((t) => t.weekId === week.id && t.track === "theory");
-
-      const filteredTasks = rawTasks.filter((t) => {
-        if (planFilter === "remaining") return !isTheoryTaskComplete(t);
-        if (planFilter === "overdue") return overdueSet.has(t.id);
-        if (planFilter === "done") return isTheoryTaskComplete(t);
-        return true;
-      });
-
-      if (planFilter !== "all" && filteredTasks.length === 0) {
-        return "";
-      }
-
-      const doneCount = rawTasks.filter(isTheoryTaskComplete).length;
-      const hasOverdue = rawTasks.some((t) => overdueSet.has(t.id));
+      const wTasks = state.tasks.filter((t) => t.weekId === w.id && t.track === "theory");
+      const wDone = wTasks.filter(isTheoryTaskComplete).length;
+      const pct = wTasks.length ? Math.round((wDone / wTasks.length) * 100) : w.isBreakWeek ? 100 : 0;
+      const isComplete = wTasks.length > 0 && wDone === wTasks.length;
+      const hasOverdue = wTasks.some((t) => overdueSet.has(t.id));
       const isCurrent = idx === pace.currentWeekIndex;
-      const isExpanded = expandedWeeks.has(week.id) || planFilter !== "all";
 
-      let statusPill = `<span class="pill pill-neutral">${doneCount}/${rawTasks.length}</span>`;
-      if (week.isBreakWeek) {
-        statusPill = `<span class="pill pill-behind">🏖️ Break Week</span>`;
-      } else if (rawTasks.length > 0 && doneCount === rawTasks.length) {
-        statusPill = `<span class="pill pill-ahead">✓ Completed</span>`;
-      } else if (hasOverdue) {
-        statusPill = `<span class="pill pill-overdue">Overdue</span>`;
-      } else if (isCurrent) {
-        statusPill = `<span class="pill pill-on_track">Current Week</span>`;
-      }
+      let pill = `<span class="pill pill-stone">${wDone}/${wTasks.length}</span>`;
+      if (w.isBreakWeek) pill = `<span class="pill pill-amber">🏖️ Break</span>`;
+      else if (isComplete) pill = `<span class="pill pill-done">✓ Done</span>`;
+      else if (hasOverdue) pill = `<span class="pill pill-overdue">Overdue</span>`;
+      else if (isCurrent) pill = `<span class="pill pill-on_track">This Week</span>`;
 
       return `
-        <div class="week-card ${isCurrent ? "is-current" : ""} ${week.isBreakWeek ? "is-break" : ""}">
-          <button type="button" class="week-header" data-action="toggle-week" data-week="${week.id}">
-            <div>
-              <div style="font-weight:800; font-size:0.96rem;">Week ${week.weekNumber}: ${escapeHtml(week.title)}</div>
-              <div class="muted">${range.label}</div>
+        <div class="card-soft" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; ${isCurrent ? "border-color:var(--green);" : ""}">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="pill pill-dark">Week ${w.weekNumber}</span>
+              ${pill}
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              ${statusPill}
-              <span class="no-print">${isExpanded ? "▾" : "▸"}</span>
+            <div style="font-weight:900; font-size:1.02rem; margin-top:8px;">${escapeHtml(w.title)}</div>
+            <div class="muted" style="font-size:0.82rem; margin-top:2px;">${range.label}</div>
+            <div class="bar-track" style="margin-top:10px;">
+              <div class="bar-fill" style="width:${pct}%"></div>
             </div>
+          </div>
+          <button type="button" class="${isComplete ? "btn-chess-stone" : "btn-chess-green"} btn-sm" data-open-week="${w.id}">
+            ${isComplete ? "Review Week" : wDone > 0 ? "Continue Week" : "Open Week"} →
           </button>
-          ${
-            isExpanded
-              ? `
-                <div class="week-body">
-                  ${week.focusTip ? `<div class="trick-box" style="margin:10px 0;">🎯 ${escapeHtml(week.focusTip)}</div>` : ""}
-                  <div class="task-list" style="margin-top:8px;">
-                    ${
-                      filteredTasks.length > 0
-                        ? filteredTasks.map((t) => renderTaskRow(t, { showWeekControls: true, weekIndex: idx })).join("")
-                        : `<div class="muted">No tasks scheduled in this break week.</div>`
-                    }
-                  </div>
-                  ${
-                    week.isBreakWeek && rawTasks.length === 0
-                      ? `<div style="margin-top:10px;"><button type="button" class="btn btn-sm btn-danger" data-action="remove-break" data-week="${week.id}">Remove Empty Break Week</button></div>`
-                      : ""
-                  }
-                </div>
-              `
-              : ""
-          }
         </div>
       `;
     })
-    .filter(Boolean)
     .join("");
 
-  el.innerHTML = `
-    ${timelineHtml}
-    ${controlsHtml}
-    ${weekCardsHtml || `<div class="card muted">No weeks match the current filter.</div>`}
-  `;
+  el.innerHTML = `${headerHtml}<div class="grid-2">${cardsHtml}</div>`;
 }
 
-// ---------- VIEW 3: QUIZ ARCADE ----------
+// ---------- VIEW 3: PLAY (CHESS.COM PUZZLES-STYLE ARCADE) ----------
 function playQuestionAudio(q) {
   if (!q || !q.audioAction) return;
   unlockAudio();
@@ -524,7 +595,6 @@ function playQuestionAudio(q) {
   } else if (act.type === "cadence") {
     playCadence(act.chords);
   } else if (act.type === "echo") {
-    // Play tonic chord briefly, then melody after 0.9s
     playChord(act.tonicChord, "blocked");
     setTimeout(() => playMelody(act.notes, 96), 950);
   }
@@ -537,154 +607,170 @@ function renderArcadeView() {
     const vaultCount = (state.gamification.mistakeVault || []).length;
     el.innerHTML = `
       <div class="card">
-        <div class="card-header">
+        <div class="card-head">
           <div>
-            <h2 class="card-title">🎮 Quiz Arcade</h2>
-            <div class="muted">5–10 minute game bursts — build speed &amp; clear mistakes!</div>
+            <h1 class="h1">Play Quizzes</h1>
+            <div class="muted">Short 8-question bursts — pick a level and jump in!</div>
           </div>
-          <div class="filter-row">
+          <div class="seg-row">
             ${["All", "L3-L5", "L6"]
               .map(
                 (lvl) =>
-                  `<button type="button" class="seg-btn ${selectedLevelMode === lvl ? "active" : ""}" data-quiz-level="${lvl}">${lvl === "All" ? "All Levels" : lvl}</button>`
+                  `<button type="button" class="seg-pill ${selectedLevelMode === lvl ? "active" : ""}" data-quiz-level="${lvl}">${lvl === "All" ? "All Levels" : lvl}</button>`
               )
               .join("")}
           </div>
         </div>
 
-        <div class="task-row" style="background:var(--amber-soft); border-color:#fde68a; margin-bottom:14px; align-items:center;">
-          <div style="font-size:1.6rem;">✨</div>
-          <div class="task-body">
-            <div class="task-title">Mistake Vault (${vaultCount} to clear)</div>
-            <div class="muted">Any missed quiz questions collect here. Clear them to zero for bonus XP!</div>
-          </div>
-          <button type="button" class="btn btn-amber" id="start-vault-btn" ${vaultCount === 0 ? "disabled" : ""}>
-            ${vaultCount === 0 ? "Vault Empty ✓" : "Clear Vault →"}
-          </button>
-        </div>
-
-        <div class="arcade-grid">
-          ${QUIZ_GAMES.map((g) => {
-            const stat = state.gamification.quizStats?.[g.id];
-            return `
-              <div class="game-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <span class="game-icon">${g.icon}</span>
-                  ${stat ? `<span class="pill pill-neutral">Best: ${stat.bestPct}%</span>` : ""}
+        ${
+          vaultCount > 0
+            ? `
+              <div class="card-soft" style="margin-top:14px; background:var(--amber-soft); border-color:#fcd34d; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <div>
+                  <div style="font-weight:900;">✨ Mistake Vault (${vaultCount} to clear)</div>
+                  <div class="muted" style="font-size:0.86rem;">Replay questions you missed and clear them to zero!</div>
                 </div>
-                <div style="font-weight:800; font-size:1rem;">${escapeHtml(g.title)}</div>
-                <div class="muted">${escapeHtml(g.desc)}</div>
-                <div class="trick-box" style="margin-top:auto;">💡 ${escapeHtml(g.trick)}</div>
-                <button type="button" class="btn btn-primary" data-start-game="${g.id}">Play 8-Question Sprint</button>
+                <button type="button" class="btn-chess-amber btn-sm" id="start-vault-btn">Clear Vault →</button>
               </div>
-            `;
-          }).join("")}
-        </div>
+            `
+            : ""
+        }
+      </div>
+
+      <div class="grid-2">
+        ${QUIZ_GAMES.map((g) => {
+          const stat = state.gamification.quizStats?.[g.id];
+          return `
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+              <div style="display:flex; gap:14px; align-items:flex-start;">
+                <div class="doorway-icon">${g.icon}</div>
+                <div style="flex:1; min-width:0;">
+                  <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <div class="h2">${escapeHtml(g.title)}</div>
+                    ${stat ? `<span class="pill pill-done">Best ${stat.bestPct}%</span>` : ""}
+                  </div>
+                  <div class="muted" style="margin-top:4px;">${escapeHtml(g.desc)}</div>
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-game="${g.id}">Play</button>
+            </div>
+          `;
+        }).join("")}
       </div>
     `;
     return;
   }
 
-  // Session Finished Summary
+  // Finished Summary
   if (quizSession.finished) {
     const pct = Math.round((quizSession.correct / quizSession.questions.length) * 100);
     el.innerHTML = `
-      <div class="card" style="text-align:center; padding:28px 18px;">
-        <div style="font-size:3rem;">${pct >= 80 ? "🏆" : "🌟"}</div>
-        <h2 style="margin:8px 0;">${escapeHtml(quizSession.title)} Complete!</h2>
-        <div style="font-size:1.4rem; font-weight:800; color:var(--primary);">${quizSession.correct} / ${quizSession.questions.length} (${pct}%)</div>
-        <div class="muted" style="margin:6px 0 16px;">+${quizSession.bonusXp} XP earned · Best streak: ${quizSession.bestCombo} 🔥</div>
+      <div class="card" style="text-align:center; padding:34px 20px;">
+        <div style="font-size:3.2rem;">${pct >= 80 ? "🏆" : "🌟"}</div>
+        <h1 class="h1" style="margin:8px 0;">${escapeHtml(quizSession.title)} Complete!</h1>
+        <div style="font-size:1.5rem; font-weight:900; color:var(--green-edge);">${quizSession.correct} / ${quizSession.questions.length} (${pct}%)</div>
+        <div class="muted" style="margin:6px 0 20px;">+${quizSession.bonusXp} XP earned · Best streak: ${quizSession.bestCombo} 🔥</div>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary" id="quiz-replay-btn">Play Again</button>
-          <button type="button" class="btn" id="quiz-exit-btn">Back to Arcade</button>
+          <button type="button" class="btn-chess-green" id="quiz-replay-btn">Play Again</button>
+          <button type="button" class="btn-chess-stone" id="quiz-exit-btn">Back to Play</button>
         </div>
       </div>
     `;
     return;
   }
 
-  // Active Question
+  // Two-Pane Active Quiz Runner
   const q = quizSession.questions[quizSession.index];
   const progressPct = Math.round(((quizSession.index + (quizSession.answered ? 1 : 0)) / quizSession.questions.length) * 100);
   const isEcho = q.gameId === "echo_piano";
 
   el.innerHTML = `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div style="font-weight:800;">${escapeHtml(quizSession.title)} · Q${quizSession.index + 1}/${quizSession.questions.length}</div>
-          <div class="muted">Combo: ${quizSession.combo} 🔥 · Score: ${quizSession.correct}</div>
+    <div class="card" style="padding:14px 18px;">
+      <div class="card-head" style="margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button type="button" class="btn-chess-stone btn-sm" id="quiz-exit-btn">← Exit</button>
+          <span style="font-weight:900;">${escapeHtml(quizSession.title)} · Q${quizSession.index + 1}/${quizSession.questions.length}</span>
         </div>
-        <button type="button" class="btn btn-sm" id="quiz-exit-btn">Exit</button>
+        <div style="display:flex; gap:8px;">
+          <span class="pill pill-amber">🔥 ${quizSession.combo}</span>
+          <span class="pill pill-done">Score ${quizSession.correct}</span>
+        </div>
       </div>
-      <div class="progress-bar" style="margin-bottom:14px;">
-        <div class="progress-fill" style="width:${progressPct}%; background:var(--primary);"></div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:${progressPct}%"></div>
       </div>
+    </div>
 
-      <div class="quiz-stage">
-        <div style="font-weight:800; font-size:1.06rem; text-align:center;">${escapeHtml(q.prompt)}</div>
+    <div class="quiz-two-pane">
+      <!-- Left Board: Visual / Piano / Audio -->
+      <div class="quiz-board">
         ${q.visualHtml || ""}
-        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          ${
-            q.audioAction
-              ? `<button type="button" class="btn btn-teal" id="quiz-play-audio-btn">🔊 Play Sound</button>`
-              : ""
-          }
-          <button type="button" class="btn btn-amber" id="quiz-toggle-hint-btn">${quizSession.showHint ? "Hide Trick" : "💡 Show Trick"}</button>
-        </div>
         ${
-          quizSession.showHint && q.hint
-            ? `<div class="trick-box">💡 ${escapeHtml(q.hint)}</div>`
+          isEcho
+            ? `
+              <div class="muted" style="text-align:center;">
+                Your notes (${quizSession.echoInput.length}/${q.echoConfig.expectedMidis.length}):
+                <strong>${quizSession.echoInputNames.join(" – ") || "Tap keys below"}</strong>
+              </div>
+              <div id="echo-piano-mount" style="width:100%;"></div>
+            `
+            : ""
+        }
+        ${
+          q.audioAction
+            ? `<button type="button" class="btn-chess-stone" id="quiz-play-audio-btn">🔊 Play Sound</button>`
             : ""
         }
       </div>
 
-      ${
-        isEcho
-          ? `
-            <div style="text-align:center; margin:6px 0;">
-              <div class="muted">Your notes (${quizSession.echoInput.length}/${q.echoConfig.expectedMidis.length}): <strong>${quizSession.echoInputNames.join(" – ") || "Tap keys below (or play on your real piano!)"}</strong></div>
-              <div id="echo-piano-mount"></div>
-              ${
-                !quizSession.answered
-                  ? `
-                    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:8px;">
-                      <button type="button" class="btn btn-sm" id="echo-clear-btn">Clear Input</button>
-                      <button type="button" class="btn btn-sm btn-primary" id="echo-reveal-btn">Played on Real Piano → Reveal Answer</button>
-                    </div>
-                  `
-                  : ""
-              }
-            </div>
-          `
-          : `
-            <div class="quiz-options">
-              ${q.options
-                .map((opt, idx) => {
-                  let cls = "option-btn";
-                  if (quizSession.answered) {
-                    if (idx === q.answerIndex) cls += " correct";
-                    else if (idx === quizSession.chosenIndex) cls += " wrong";
-                  }
-                  return `<button type="button" class="${cls}" data-quiz-option="${idx}" ${quizSession.answered ? "disabled" : ""}>${escapeHtml(opt)}</button>`;
-                })
-                .join("")}
-            </div>
-          `
-      }
+      <!-- Right Panel: Prompt, Answers & Coach -->
+      <div class="quiz-coach">
+        <div class="h2">${escapeHtml(q.prompt)}</div>
 
-      ${
-        quizSession.answered
-          ? `
-            <div class="trick-box" style="margin-top:14px; background:${quizSession.lastCorrect ? "var(--green-soft)" : "var(--red-soft)"}; border-color:${quizSession.lastCorrect ? "#a7f3d0" : "#fecaca"}; color:${quizSession.lastCorrect ? "#065f46" : "#991b1b"};">
-              <strong>${quizSession.lastCorrect ? "✅ Nice!" : "❌ Not quite:"}</strong> ${escapeHtml(q.explanation)}
-            </div>
-            <div style="margin-top:12px; text-align:right;">
-              <button type="button" class="btn btn-primary" id="quiz-next-btn">${quizSession.index + 1 >= quizSession.questions.length ? "See Results →" : "Next Question →"}</button>
-            </div>
-          `
-          : ""
-      }
+        ${
+          isEcho
+            ? !quizSession.answered
+              ? `
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <button type="button" class="btn-chess-stone" id="echo-clear-btn">Clear Input</button>
+                  <button type="button" class="btn-chess-green" id="echo-reveal-btn">Played on Real Piano → Reveal</button>
+                </div>
+              `
+              : ""
+            : `
+              <div class="quiz-options">
+                ${q.options
+                  .map((opt, idx) => {
+                    let cls = "option-btn";
+                    if (quizSession.answered) {
+                      if (idx === q.answerIndex) cls += " correct";
+                      else if (idx === quizSession.chosenIndex) cls += " wrong";
+                    }
+                    return `<button type="button" class="${cls}" data-quiz-option="${idx}" ${quizSession.answered ? "disabled" : ""}>${escapeHtml(opt)}</button>`;
+                  })
+                  .join("")}
+              </div>
+            `
+        }
+
+        <div>
+          <button type="button" class="btn-chess-stone btn-sm" id="quiz-toggle-hint-btn">${quizSession.showHint ? "Hide Trick" : "💡 Show Trick"}</button>
+          ${quizSession.showHint && q.hint ? `<div class="trick-note">💡 ${escapeHtml(q.hint)}</div>` : ""}
+        </div>
+
+        ${
+          quizSession.answered
+            ? `
+              <div class="trick-note" style="background:${quizSession.lastCorrect ? "var(--green-soft)" : "var(--red-soft)"}; border-color:${quizSession.lastCorrect ? "#86efac" : "#fca5a5"}; color:${quizSession.lastCorrect ? "var(--green-ink)" : "#991b1b"};">
+                <strong>${quizSession.lastCorrect ? "✅ Nice!" : "❌ Not quite:"}</strong> ${escapeHtml(q.explanation)}
+              </div>
+              <button type="button" class="btn-chess-green" id="quiz-next-btn">
+                ${quizSession.index + 1 >= quizSession.questions.length ? "See Results →" : "Next Question →"}
+              </button>
+            `
+            : ""
+        }
+      </div>
     </div>
   `;
 
@@ -694,7 +780,7 @@ function renderArcadeView() {
       startMidi: 60,
       endMidi: 76,
       highlightMidis: [q.echoConfig.startMidi],
-      onKeyPress: (midi, keyBtn) => {
+      onKeyPress: (midi) => {
         unlockAudio();
         playNote(midi, 0.55);
         if (quizSession.answered) return;
@@ -806,61 +892,67 @@ function advanceQuizQuestion() {
   }
 }
 
-// ---------- VIEW 4: STATUS & SETTINGS ----------
+// ---------- VIEW 4: PROGRESS ----------
 function renderStatusView() {
   const el = document.getElementById("view-status");
   const pace = computePaceStatus(state, todayISO());
+  const levelInfo = getPlayerLevel(state.gamification.xp || 0);
   const earnedSet = new Set(state.gamification.badges || []);
 
   el.innerHTML = `
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title">📊 Progress Breakdown</h2>
+    <div class="grid-3">
+      <div class="card">
+        <div class="kicker">6-Mo Theory</div>
+        <div class="h1" style="margin-top:4px;">${pace.overallPct}%</div>
+        <div class="muted">${pace.completedTasks}/${pace.totalTasks} tasks done</div>
       </div>
+      <div class="card">
+        <div class="kicker">12-Mo Sight-Reading</div>
+        <div class="h1" style="margin-top:4px;">${pace.srProgress.pct}%</div>
+        <div class="muted">${pace.srProgress.completed}/${pace.srProgress.total} Four Star sets</div>
+      </div>
+      <div class="card">
+        <div class="kicker">Current Rank</div>
+        <div class="h2" style="margin-top:6px;">${levelInfo.current.badge} ${escapeHtml(levelInfo.current.title)}</div>
+        <div class="muted">${state.gamification.xp || 0} XP</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="h2" style="margin-bottom:12px;">Monthly Theory Progress</h2>
       <div style="display:flex; flex-direction:column; gap:10px;">
         ${pace.phaseProgress
           .map(
             (p) => `
               <div>
-                <div style="display:flex; justify-content:space-between; font-size:0.86rem; font-weight:700; margin-bottom:4px;">
+                <div style="display:flex; justify-content:space-between; font-size:0.86rem; font-weight:800; margin-bottom:4px;">
                   <span>${escapeHtml(p.name)}</span>
                   <span>${p.completed}/${p.total} (${p.pct}%)</span>
                 </div>
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width:${p.pct}%; background:${p.color};"></div>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width:${p.pct}%;"></div>
                 </div>
               </div>
             `
           )
           .join("")}
-        <div style="margin-top:6px; padding-top:10px; border-top:1px solid var(--border);">
-          <div style="display:flex; justify-content:space-between; font-size:0.86rem; font-weight:700; margin-bottom:4px;">
-            <span>🎹 Four Star Sight-Reading &amp; Playback (12-Month Track)</span>
-            <span>${pace.srProgress.completed}/${pace.srProgress.total} (${pace.srProgress.pct}%)</span>
-          </div>
-          <div class="progress-bar">
-            <div class="progress-fill" style="width:${pace.srProgress.pct}%; background:var(--teal);"></div>
-          </div>
-        </div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">🎮 Quiz Accuracy by Topic</h3>
-      </div>
+      <h2 class="h2" style="margin-bottom:12px;">Quiz Accuracy</h2>
       <div style="display:flex; flex-direction:column; gap:10px;">
         ${QUIZ_GAMES.map((g) => {
           const st = state.gamification.quizStats?.[g.id];
           const avg = st && st.total ? Math.round((st.correct / st.total) * 100) : 0;
           return `
             <div>
-              <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700; margin-bottom:4px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.86rem; font-weight:800; margin-bottom:4px;">
                 <span>${g.icon} ${escapeHtml(g.title)}</span>
-                <span>${st ? `${avg}% avg · Best ${st.bestPct}% (${st.attempts} plays)` : "Not played yet"}</span>
+                <span>${st ? `${avg}% avg · Best ${st.bestPct}%` : "Not played yet"}</span>
               </div>
-              <div class="progress-bar">
-                <div class="progress-fill" style="width:${avg}%; background:${g.color};"></div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${avg}%;"></div>
               </div>
             </div>
           `;
@@ -869,53 +961,24 @@ function renderStatusView() {
     </div>
 
     <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">🏆 Trophy Badges (${earnedSet.size}/${BADGE_DEFS.length})</h3>
-      </div>
+      <h2 class="h2" style="margin-bottom:12px;">Trophy Badges (${earnedSet.size}/${BADGE_DEFS.length})</h2>
       <div class="badges-grid">
         ${BADGE_DEFS.map((b) => {
           const ok = earnedSet.has(b.id);
           return `
             <div class="badge-card ${ok ? "unlocked" : "locked"}">
               <div style="font-size:1.9rem;">${b.icon}</div>
-              <div style="font-weight:800; font-size:0.9rem; margin-top:4px;">${escapeHtml(b.name)}</div>
-              <div class="muted" style="font-size:0.76rem;">${escapeHtml(b.desc)}</div>
+              <div style="font-weight:900; font-size:0.9rem; margin-top:4px;">${escapeHtml(b.name)}</div>
+              <div class="muted" style="font-size:0.78rem;">${escapeHtml(b.desc)}</div>
             </div>
           `;
         }).join("")}
       </div>
     </div>
-
-    <div class="card no-print">
-      <div class="card-header">
-        <h3 class="card-title">⚙️ Settings &amp; Sync</h3>
-      </div>
-      <div class="toolbar">
-        <label class="field" style="flex:1; min-width:200px;">
-          Student / Quest Name
-          <input type="text" class="input" id="setting-name-input" value="${escapeHtml(state.settings.studentName)}"/>
-        </label>
-        <button type="button" class="btn btn-primary" id="save-name-btn">Save Name</button>
-      </div>
-
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
-        <button type="button" class="btn" id="print-plan-btn">🖨️ Print Weekly Checklist</button>
-        <button type="button" class="btn" id="export-json-btn">⬇️ Export JSON Backup</button>
-        <label class="btn" style="cursor:pointer;">
-          ⬆️ Import JSON Backup
-          <input type="file" id="import-json-input" accept=".json,application/json" style="display:none;"/>
-        </label>
-        <button type="button" class="btn btn-danger" id="reset-plan-btn">↺ Reset Plan</button>
-      </div>
-
-      <div class="trick-box" style="margin-top:14px;">
-        📱 <strong>iPad "Add to Home Screen":</strong> Open this app URL in iPad Safari → tap the <strong>Share</strong> icon → choose <strong>Add to Home Screen</strong>. While running on your home Wi-Fi, Mac &amp; iPad sync automatically!
-      </div>
-    </div>
   `;
 }
 
-// ---------- MODALS ----------
+// ---------- PARENT MODAL & SUB-MODALS ----------
 function openModal(html) {
   const backdrop = document.getElementById("modal-backdrop");
   const card = document.getElementById("modal-card");
@@ -927,8 +990,74 @@ function closeModal() {
   document.getElementById("modal-backdrop").classList.add("hidden");
 }
 
-function openTaskModal(existingTask = null) {
-  const defaultWeekId = state.weeks[getCurrentWeekIndex(state, todayISO())]?.id || state.weeks[0]?.id;
+function openParentsModal() {
+  const pace = computePaceStatus(state, todayISO());
+  openModal(`
+    <div class="modal-header">
+      <div>
+        <div style="font-weight:900; font-size:1.15rem;">🛠️ Parent Plan &amp; Settings</div>
+        <div style="font-size:0.8rem; color:#c3c2bf;">Velocity: ${pace.currentVelocity} tasks/wk (need ${pace.tasksPerWeekNeeded}/wk) · ${pace.overdueCount} overdue</div>
+      </div>
+      <button type="button" class="btn-chess-stone btn-sm" id="modal-cancel-btn">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="card-soft">
+        <div style="font-weight:900; margin-bottom:10px;">Adjust Schedule</div>
+        <div class="grid-2" style="margin-bottom:10px;">
+          <label class="field">
+            Start Date
+            <input type="date" class="input" id="plan-start-date" value="${state.settings.startDate}"/>
+          </label>
+          <label class="field">
+            L6 Exam Target Date
+            <input type="date" class="input" id="plan-exam-date" value="${state.settings.targetExamDate}"/>
+          </label>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-chess-stone btn-sm" id="shift-minus-btn">⏪ Shift -1 Wk</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="shift-plus-btn">⏩ Shift +1 Wk</button>
+          <button type="button" class="btn-chess-green btn-sm" id="rebalance-btn">⚡ Auto-Rebalance</button>
+          <button type="button" class="btn-chess-amber btn-sm" id="add-break-btn">🏖️ + Break Week</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="add-task-btn">+ Add Custom Task</button>
+        </div>
+      </div>
+
+      <div class="card-soft" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <div style="font-weight:900;">Inline Task Edit Mode</div>
+          <div class="muted" style="font-size:0.82rem;">Show Move ↑/↓, Edit &amp; Delete buttons inside Week checklists.</div>
+        </div>
+        <button type="button" class="${parentEditMode ? "btn-chess-green" : "btn-chess-stone"} btn-sm" id="toggle-edit-mode-btn">
+          ${parentEditMode ? "ON" : "OFF"}
+        </button>
+      </div>
+
+      <div class="card-soft">
+        <div style="font-weight:900; margin-bottom:10px;">Quest Name, Backup &amp; Print</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input type="text" class="input" style="flex:1; min-width:180px;" id="setting-name-input" value="${escapeHtml(state.settings.studentName)}"/>
+          <button type="button" class="btn-chess-green btn-sm" id="save-name-btn">Save Name</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-chess-stone btn-sm" id="print-plan-btn">🖨️ Print Checklist</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="export-json-btn">⬇️ Export JSON</button>
+          <label class="btn-chess-stone btn-sm" style="cursor:pointer;">
+            ⬆️ Import JSON
+            <input type="file" id="import-json-input" accept=".json,application/json" style="display:none;"/>
+          </label>
+          <button type="button" class="btn-chess-danger btn-sm" id="reset-plan-btn">↺ Reset Plan</button>
+        </div>
+      </div>
+
+      <div class="trick-note">
+        📱 <strong>iPad App Tip:</strong> Open this URL in iPad Safari → tap <strong>Share → Add to Home Screen</strong>. Progress saves automatically in Safari.
+      </div>
+    </div>
+  `);
+}
+
+function openTaskModal(existingTask = null, presetWeekId = null) {
+  const defaultWeekId = presetWeekId || activeWeekId || state.weeks[getCurrentWeekIndex(state, todayISO())]?.id || state.weeks[0]?.id;
   const weekOptions = state.weeks
     .map(
       (w) =>
@@ -937,26 +1066,31 @@ function openTaskModal(existingTask = null) {
     .join("");
 
   openModal(`
-    <h3 style="margin:0;">${existingTask ? "Edit Task" : "Add Custom Theory Task"}</h3>
-    <label class="field">
-      Week
-      <select class="input" id="modal-task-week">${weekOptions}</select>
-    </label>
-    <label class="field">
-      Task Title
-      <input type="text" class="input" id="modal-task-title" value="${escapeHtml(existingTask?.title || "")}" placeholder="e.g., Practice 5 transposition questions"/>
-    </label>
-    <label class="field">
-      Where to Find It (Book / Page / App)
-      <input type="text" class="input" id="modal-task-resource" value="${escapeHtml(existingTask?.resourcePointer || "")}" placeholder="e.g., Celebrate Theory L6 · p. 48"/>
-    </label>
-    <label class="field">
-      Optional Shortcut / Trick Hint
-      <input type="text" class="input" id="modal-task-trick" value="${escapeHtml(existingTask?.trickHint || "")}" placeholder="Optional 1-line memory trick"/>
-    </label>
-    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
-      <button type="button" class="btn" id="modal-cancel-btn">Cancel</button>
-      <button type="button" class="btn btn-primary" id="modal-save-task-btn" data-edit-id="${existingTask?.id || ""}">Save</button>
+    <div class="modal-header">
+      <div style="font-weight:900;">${existingTask ? "Edit Task" : "Add Custom Theory Task"}</div>
+      <button type="button" class="btn-chess-stone btn-sm" id="modal-cancel-btn">Close</button>
+    </div>
+    <div class="modal-body">
+      <label class="field">
+        Week
+        <select class="input" id="modal-task-week">${weekOptions}</select>
+      </label>
+      <label class="field">
+        Task Title
+        <input type="text" class="input" id="modal-task-title" value="${escapeHtml(existingTask?.title || "")}" placeholder="e.g., Practice 5 transposition questions"/>
+      </label>
+      <label class="field">
+        Where to Find It (Book / Page / App)
+        <input type="text" class="input" id="modal-task-resource" value="${escapeHtml(existingTask?.resourcePointer || "")}" placeholder="e.g., Celebrate Theory L6 · p. 48"/>
+      </label>
+      <label class="field">
+        Optional Shortcut / Trick Hint
+        <input type="text" class="input" id="modal-task-trick" value="${escapeHtml(existingTask?.trickHint || "")}" placeholder="Optional 1-line memory trick"/>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-chess-stone" id="modal-cancel-btn">Cancel</button>
+        <button type="button" class="btn-chess-green" id="modal-save-task-btn" data-edit-id="${existingTask?.id || ""}">Save</button>
+      </div>
     </div>
   `);
 }
@@ -971,19 +1105,24 @@ function openBreakWeekModal() {
     .join("");
 
   openModal(`
-    <h3 style="margin:0;">🏖️ Insert Break / Catch-Up Week</h3>
-    <div class="muted">Inserts a 0-task week and pushes later weeks &amp; target date forward by 7 days.</div>
-    <label class="field">
-      Where to insert?
-      <select class="input" id="modal-break-index">${options}<option value="${state.weeks.length}">At the end</option></select>
-    </label>
-    <label class="field">
-      Label
-      <input type="text" class="input" id="modal-break-label" value="Break / Catch-Up Week"/>
-    </label>
-    <div style="display:flex; justify-content:flex-end; gap:8px;">
-      <button type="button" class="btn" id="modal-cancel-btn">Cancel</button>
-      <button type="button" class="btn btn-primary" id="modal-save-break-btn">Insert Week</button>
+    <div class="modal-header">
+      <div style="font-weight:900;">🏖️ Insert Break / Catch-Up Week</div>
+      <button type="button" class="btn-chess-stone btn-sm" id="modal-cancel-btn">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="muted">Inserts a 0-task week and pushes later weeks &amp; target date forward by 7 days.</div>
+      <label class="field">
+        Where to insert?
+        <select class="input" id="modal-break-index">${options}<option value="${state.weeks.length}">At the end</option></select>
+      </label>
+      <label class="field">
+        Label
+        <input type="text" class="input" id="modal-break-label" value="Break / Catch-Up Week"/>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-chess-stone" id="modal-cancel-btn">Cancel</button>
+        <button type="button" class="btn-chess-green" id="modal-save-break-btn">Insert Week</button>
+      </div>
     </div>
   `);
 }
@@ -1013,18 +1152,18 @@ function toggleFocusTimer() {
       clearInterval(timerIntervalId);
       timerIntervalId = null;
       playChime("timer");
-      showToast("⏰ 10-minute focus session complete!");
+      showToast("⏰ Focus timer complete!");
       renderTodayView();
     }
   }, 1000);
   renderTodayView();
 }
 
-// ---------- MAIN RENDER & EVENT DELEGATION ----------
+// ---------- RENDER & EVENTS ----------
 function renderApp() {
   if (!state) return;
   setMuted(Boolean(state.settings.muted));
-  updateTopbar();
+  updateChrome();
   if (activeTab === "today") renderTodayView();
   else if (activeTab === "plan") renderPlanView();
   else if (activeTab === "arcade") renderArcadeView();
@@ -1032,13 +1171,37 @@ function renderApp() {
 }
 
 function handleActionClick(e) {
-  const tabBtn = e.target.closest(".tab-btn");
+  const openWeekBtn = e.target.closest("[data-open-week]");
+  if (openWeekBtn && !openWeekBtn.disabled) {
+    openWeekMission(openWeekBtn.dataset.openWeek);
+    return;
+  }
+
+  const tabBtn = e.target.closest("[data-tab]");
   if (tabBtn) {
     switchTab(tabBtn.dataset.tab);
     return;
   }
 
-  if (e.target.id === "mute-btn") {
+  if (e.target.id === "home-open-sr-btn") {
+    planTrackView = "sr";
+    activeWeekId = null;
+    switchTab("plan");
+    return;
+  }
+
+  if (e.target.id === "back-to-roadmap-btn") {
+    activeWeekId = null;
+    renderPlanView();
+    return;
+  }
+
+  if (e.target.closest("#open-parents-btn") || e.target.closest("#mobile-parents-btn") || e.target.id === "roadmap-parents-btn") {
+    openParentsModal();
+    return;
+  }
+
+  if (e.target.closest("#mute-btn") || e.target.id === "mobile-mute-btn") {
     unlockAudio();
     const next = JSON.parse(JSON.stringify(state));
     next.settings.muted = !next.settings.muted;
@@ -1049,6 +1212,12 @@ function handleActionClick(e) {
   // Modal controls
   if (e.target.id === "modal-cancel-btn" || e.target.id === "modal-backdrop") {
     closeModal();
+    return;
+  }
+  if (e.target.id === "toggle-edit-mode-btn") {
+    parentEditMode = !parentEditMode;
+    openParentsModal();
+    renderApp();
     return;
   }
   if (e.target.id === "modal-save-task-btn") {
@@ -1100,20 +1269,23 @@ function handleActionClick(e) {
     return;
   }
 
-  // Plan Toolbar buttons
+  // Parent Plan Adjustments
   if (e.target.id === "shift-minus-btn") {
     commitState(shiftScheduleDays(state, -7));
+    openParentsModal();
     showToast("⏪ Shifted schedule 1 week earlier.");
     return;
   }
   if (e.target.id === "shift-plus-btn") {
     commitState(shiftScheduleDays(state, 7));
+    openParentsModal();
     showToast("⏩ Shifted schedule 1 week later.");
     return;
   }
   if (e.target.id === "rebalance-btn" || e.target.id === "today-rebalance-btn") {
     const res = rebalancePlanToTargetDate(state, todayISO());
     commitState(res.state);
+    if (e.target.id === "rebalance-btn") openParentsModal();
     if (res.summary.needsLaterExamDate) {
       showToast(`⚡ Rebalanced! Heavy load — consider moving Exam Date to ${res.summary.suggestedExamDate}.`);
     } else {
@@ -1125,8 +1297,8 @@ function handleActionClick(e) {
     openBreakWeekModal();
     return;
   }
-  if (e.target.id === "add-task-btn") {
-    openTaskModal();
+  if (e.target.id === "add-task-btn" || e.target.id === "add-task-for-week-btn") {
+    openTaskModal(null, e.target.dataset.week || null);
     return;
   }
 
@@ -1137,9 +1309,9 @@ function handleActionClick(e) {
     return;
   }
 
-  const filterBtn = e.target.closest("[data-plan-filter]");
-  if (filterBtn) {
-    planFilter = filterBtn.dataset.planFilter;
+  const monthBtn = e.target.closest("[data-month-filter]");
+  if (monthBtn) {
+    selectedMonthFilter = monthBtn.dataset.monthFilter;
     renderPlanView();
     return;
   }
@@ -1199,7 +1371,7 @@ function handleActionClick(e) {
     return;
   }
 
-  // Status & Settings actions
+  // Settings inside Parents Modal
   if (e.target.id === "save-name-btn") {
     const val = document.getElementById("setting-name-input")?.value.trim();
     if (val) {
@@ -1211,8 +1383,11 @@ function handleActionClick(e) {
     return;
   }
   if (e.target.id === "print-plan-btn") {
+    closeModal();
+    activeWeekId = null;
+    selectedMonthFilter = "all";
     switchTab("plan");
-    setTimeout(() => window.print(), 100);
+    setTimeout(() => window.print(), 120);
     return;
   }
   if (e.target.id === "export-json-btn") {
@@ -1223,6 +1398,8 @@ function handleActionClick(e) {
     if (window.confirm("Reset all checkboxes, XP, and custom dates back to a fresh 24-week plan?")) {
       const fresh = createDefaultState(getNextMondayISO());
       quizSession = null;
+      activeWeekId = null;
+      closeModal();
       commitState(fresh, { immediate: true });
       showToast("Plan reset to fresh 24-week schedule.");
     }
@@ -1266,10 +1443,6 @@ function handleActionClick(e) {
     playChime("correct");
     commitState(res.state);
     res.newlyUnlocked.forEach((b) => showToast(`🏆 Badge Unlocked: ${b.icon} ${b.name}!`));
-  } else if (action === "toggle-week" && weekId) {
-    if (expandedWeeks.has(weekId)) expandedWeeks.delete(weekId);
-    else expandedWeeks.add(weekId);
-    renderPlanView();
   } else if (action === "move-up" && taskId) {
     const task = state.tasks.find((t) => t.id === taskId);
     const idx = state.weeks.findIndex((w) => w.id === task?.weekId);
@@ -1290,7 +1463,9 @@ function handleActionClick(e) {
       commitState(deleteTask(state, taskId));
     }
   } else if (action === "remove-break" && weekId) {
-    commitState(removeBreakWeek(state, weekId));
+    const next = removeBreakWeek(state, weekId);
+    activeWeekId = null;
+    commitState(next);
   }
 }
 
@@ -1306,6 +1481,7 @@ function handleInputChange(e) {
   } else if (e.target.id === "import-json-input" && e.target.files?.[0]) {
     importStateFile(e.target.files[0])
       .then((imported) => {
+        closeModal();
         commitState(imported, { immediate: true });
         showToast("Backup restored successfully!");
       })
@@ -1317,8 +1493,8 @@ async function init() {
   onSyncStatusChange((status) => {
     const badge = document.getElementById("sync-badge");
     if (!badge) return;
-    badge.className = "sync-badge" + (status === "synced" ? " synced" : "");
-    badge.textContent = status === "synced" ? "Synced" : status === "syncing" ? "Saving..." : "Local";
+    badge.className = "sync-dot-label" + (status === "synced" ? " synced" : "");
+    badge.textContent = status === "synced" ? "● Wi-Fi Synced" : status === "syncing" ? "Saving..." : "● Local Save";
   });
 
   state = await loadState();
