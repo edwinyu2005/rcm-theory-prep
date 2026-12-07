@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { PHASES, createDefaultState, addDaysISO } from "../js/planData.js";
+import {
+  computePaceStatus,
+  shiftScheduleDays,
+  insertBreakWeek,
+  removeBreakWeek,
+  rebalancePlanToTargetDate,
+  setTaskStatus,
+  moveTaskToWeek,
+  addCustomTask,
+  deleteTask,
+  toggleSrItem,
+} from "../js/planner.js";
+import {
+  QUIZ_GAMES,
+  generateQuizSet,
+  addMistakeToVault,
+  removeMistakeFromVault,
+} from "../js/quizzes.js";
+import { renderKeySignatureSVG, renderNotesSVG } from "../js/notation.js";
+import { createAppServer } from "../server.mjs";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, "..");
+
+async function testSyntax() {
+  const files = [
+    "server.mjs",
+    "js/planData.js",
+    "js/planner.js",
+    "js/audio.js",
+    "js/notation.js",
+    "js/quizzes.js",
+    "js/storage.js",
+    "js/app.js",
+  ];
+  for (const rel of files) {
+    execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], { stdio: "pipe" });
+  }
+  console.log("✓ Syntax checks passed for server.mjs and all js/*.js");
+}
+
+function testDefaultState() {
+  const state = createDefaultState("2026-12-07");
+  assert.equal(state.weeks.length, 24, "Expected 24 theory weeks");
+  const validPhaseIds = new Set(PHASES.map((p) => p.id));
+  for (const w of state.weeks) {
+    assert.ok(validPhaseIds.has(w.phaseId), `Invalid phaseId ${w.phaseId}`);
+  }
+  assert.ok(state.tasks.length >= 50, "Expected rich task list across 24 weeks");
+  for (const t of state.tasks) {
+    assert.ok(t.resourcePointer && t.resourcePointer.length > 3, `Missing resourcePointer on ${t.id}`);
+    assert.equal(t.track, "theory");
+  }
+  assert.equal(state.srTrack.length, 18, "Expected 18 Four Star L6/L7 checkpoints");
+  console.log("✓ Default 24-week plan & 12-month Sight-Reading data validated");
+}
+
+function testPlannerEngine() {
+  let state = createDefaultState("2026-12-07");
+
+  // 1. On track at Week 1 before completing anything (if day 0) -> wait, week 1 expects w1 tasks
+  // Complete all Week 1 tasks -> should be on_track on Week 1 day 0, and ahead if also Week 2 done
+  const w1Tasks = state.tasks.filter((t) => t.weekId === "w1");
+  for (const t of w1Tasks) {
+    state = setTaskStatus(state, t.id, "done").state;
+  }
+  const paceW1 = computePaceStatus(state, "2026-12-08");
+  assert.equal(paceW1.status, "on_track", `Expected on_track, got ${paceW1.status}`);
+  assert.ok(state.gamification.badges.includes("first_mission"));
+  assert.ok(state.gamification.badges.includes("week_champion"));
+
+  // Complete Week 2 & Week 3 tasks while still in Week 1 -> ahead
+  for (const t of state.tasks.filter((x) => x.weekId === "w2" || x.weekId === "w3")) {
+    state = setTaskStatus(state, t.id, "done").state;
+  }
+  const paceAhead = computePaceStatus(state, "2026-12-08");
+  assert.equal(paceAhead.status, "ahead", `Expected ahead, got ${paceAhead.status}`);
+
+  // Simulate Week 6 while only Weeks 1-3 done -> behind
+  const paceBehind = computePaceStatus(state, addDaysISO("2026-12-07", 36));
+  assert.equal(paceBehind.status, "behind", `Expected behind, got ${paceBehind.status}`);
+  assert.ok(paceBehind.overdueCount > 0, "Expected overdue tasks when behind");
+
+  // Shift +7 and -7
+  const shifted = shiftScheduleDays(state, 7);
+  assert.equal(shifted.settings.startDate, "2026-12-14");
+  const shiftedBack = shiftScheduleDays(shifted, -7);
+  assert.equal(shiftedBack.settings.startDate, "2026-12-07");
+
+  // Insert & remove break week
+  const withBreak = insertBreakWeek(state, 2, "Holiday Break");
+  assert.equal(withBreak.weeks.length, 25);
+  assert.equal(withBreak.weeks[2].isBreakWeek, true);
+  assert.equal(withBreak.weeks[3].weekNumber, 4);
+  const removedBreak = removeBreakWeek(withBreak, withBreak.weeks[2].id);
+  assert.equal(removedBreak.weeks.length, 24);
+
+  // Rebalance overdue tasks forward into current week
+  const rebalanced = rebalancePlanToTargetDate(state, addDaysISO("2026-12-07", 36));
+  const paceAfterRebalance = computePaceStatus(rebalanced.state, addDaysISO("2026-12-07", 36));
+  assert.equal(paceAfterRebalance.overdueCount, 0, "Overdue count should be 0 after rebalance");
+
+  // Move, add, delete task & toggle SR item
+  const firstW4 = state.tasks.find((t) => t.weekId === "w4");
+  const moved = moveTaskToWeek(state, firstW4.id, "w5");
+  assert.equal(moved.tasks.find((t) => t.id === firstW4.id).weekId, "w5");
+
+  const added = addCustomTask(state, {
+    weekId: "w4",
+    title: "Extra Triad Drill",
+    resourcePointer: "Celebrate Theory L4 · p. 22",
+  });
+  assert.equal(added.tasks.length, state.tasks.length + 1);
+  const customTask = added.tasks[added.tasks.length - 1];
+  const deleted = deleteTask(added, customTask.id);
+  assert.equal(deleted.tasks.length, state.tasks.length);
+
+  const srRes = toggleSrItem(state, "sr1");
+  assert.equal(srRes.state.srTrack[0].status, "done");
+  assert.ok(srRes.state.gamification.xp > state.gamification.xp);
+
+  console.log("✓ Planner engine (pace, shift, break week, rebalance, task CRUD, SR track) passed");
+}
+
+function testQuizzesAndVault() {
+  for (const g of QUIZ_GAMES) {
+    for (const lvl of ["L3-L5", "L6"]) {
+      const set = generateQuizSet(g.id, lvl, 6, []);
+      assert.ok(set.length >= 1, `No questions generated for ${g.id} (${lvl})`);
+      for (const q of set) {
+        assert.ok(q.prompt && q.prompt.length > 0);
+        if (g.id !== "echo_piano") {
+          assert.ok(q.options.length >= 2, `Missing options in ${g.id}`);
+          assert.ok(q.answerIndex >= 0 && q.answerIndex < q.options.length, `Invalid answerIndex in ${g.id}`);
+        } else {
+          assert.ok(q.echoConfig && q.echoConfig.expectedMidis.length >= 3);
+        }
+      }
+    }
+  }
+
+  let state = createDefaultState("2026-12-07");
+  const sampleQ = generateQuizSet("key_sprint", "L6", 1)[0];
+  state = addMistakeToVault(state, sampleQ);
+  assert.equal(state.gamification.mistakeVault.length, 1);
+  const vaultSet = generateQuizSet("mistake_vault", "All", 5, state.gamification.mistakeVault);
+  assert.equal(vaultSet.length, 1);
+  state = removeMistakeFromVault(state, sampleQ.signature);
+  assert.equal(state.gamification.mistakeVault.length, 0);
+  assert.equal(state.gamification.vaultClearedCount, 1);
+
+  console.log("✓ All 6 Quiz Arcade generators & Mistake Vault passed");
+}
+
+function testNotationSVG() {
+  for (const clef of ["treble", "bass"]) {
+    for (let s = 0; s <= 5; s++) {
+      const svg = renderKeySignatureSVG({ clef, sharps: s, flats: 0 });
+      assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"));
+    }
+    for (let f = 1; f <= 5; f++) {
+      const svg = renderKeySignatureSVG({ clef, sharps: 0, flats: f });
+      assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"));
+    }
+  }
+
+  // Ledger lines (C4 in treble) + adjacent 2nd harmonic interval
+  const notesSvg = renderNotesSVG({
+    clef: "treble",
+    harmonic: true,
+    notes: [
+      { letter: "C", octave: 4, midi: 60 },
+      { letter: "D", octave: 4, midi: 62 },
+    ],
+  });
+  assert.ok(notesSvg.includes("<ellipse") && notesSvg.includes("<line"));
+  console.log("✓ SVG notation renderer (key signatures 0-5♯/♭, ledger lines, 2nds) passed");
+}
+
+async function testLiveServer() {
+  const statePath = path.join(ROOT, "progress.json");
+  let hadExistingState = false;
+  let existingBackup = null;
+  try {
+    existingBackup = await fs.readFile(statePath, "utf8");
+    hadExistingState = true;
+  } catch {
+    hadExistingState = false;
+  }
+
+  const server = createAppServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const homeRes = await fetch(`${baseUrl}/`);
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.ok(homeHtml.includes("RCM Music Quest"));
+
+    const jsRes = await fetch(`${baseUrl}/js/app.js`);
+    assert.equal(jsRes.status, 200);
+    assert.ok(jsRes.headers.get("content-type").includes("text/javascript"));
+
+    const sampleState = createDefaultState("2026-12-07");
+    sampleState.settings.studentName = "Test Pianist";
+    const putRes = await fetch(`${baseUrl}/api/state`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sampleState),
+    });
+    assert.equal(putRes.status, 200);
+
+    const getRes = await fetch(`${baseUrl}/api/state`);
+    assert.equal(getRes.status, 200);
+    const loaded = await getRes.json();
+    assert.equal(loaded.settings.studentName, "Test Pianist");
+
+    console.log("✓ Live LAN server static & /api/state round-trip passed");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (hadExistingState && existingBackup !== null) {
+      await fs.writeFile(statePath, existingBackup, "utf8");
+    } else {
+      await fs.rm(statePath, { force: true });
+    }
+  }
+}
+
+async function main() {
+  await testSyntax();
+  testDefaultState();
+  testPlannerEngine();
+  testQuizzesAndVault();
+  testNotationSVG();
+  await testLiveServer();
+  console.log("\nALL TESTS PASSED!");
+}
+
+main().catch((err) => {
+  console.error("TEST FAILED:", err);
+  process.exit(1);
+});

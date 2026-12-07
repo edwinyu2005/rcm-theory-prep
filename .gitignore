@@ -1,0 +1,4 @@
+progress.json
+.DS_Store
+*.tmp
+dist/

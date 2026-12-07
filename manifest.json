@@ -1,0 +1,18 @@
+{
+  "name": "RCM Music Quest",
+  "short_name": "RCM Quest",
+  "description": "Project planner, weekly checklist, and gamified quiz arcade for RCM Level 6 Theory and Level 7 Sight-Reading & Playback.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#4f46e5",
+  "background_color": "#f8fafc",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

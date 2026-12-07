@@ -1,0 +1,446 @@
+import { PHASES, BADGE_DEFS, PLAYER_LEVELS, addDaysISO } from "./planData.js";
+
+function cloneState(state) {
+  return JSON.parse(JSON.stringify(state));
+}
+
+export function diffDaysISO(fromISO, toISO) {
+  const [y1, m1, d1] = fromISO.split("-").map(Number);
+  const [y2, m2, d2] = toISO.split("-").map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.round((t2 - t1) / 86400000);
+}
+
+export function formatShortDate(isoDate) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function getWeekDateRange(startDateISO, weekIndex) {
+  const start = addDaysISO(startDateISO, weekIndex * 7);
+  const end = addDaysISO(start, 6);
+  return {
+    start,
+    end,
+    label: `${formatShortDate(start)} – ${formatShortDate(end)}`,
+  };
+}
+
+export function getCurrentWeekIndex(state, todayISO = new Date().toISOString().slice(0, 10)) {
+  const totalWeeks = state.weeks.length;
+  if (totalWeeks === 0) return 0;
+  const elapsedDays = diffDaysISO(state.settings.startDate, todayISO);
+  if (elapsedDays < 0) return 0;
+  const rawIdx = Math.floor(elapsedDays / 7);
+  return Math.max(0, Math.min(totalWeeks - 1, rawIdx));
+}
+
+export function isTheoryTaskComplete(task) {
+  return task.status === "done" || task.status === "skipped";
+}
+
+export function getPlayerLevel(xp) {
+  let current = PLAYER_LEVELS[0];
+  let next = PLAYER_LEVELS[1] || null;
+  for (let i = 0; i < PLAYER_LEVELS.length; i++) {
+    if (xp >= PLAYER_LEVELS[i].minXp) {
+      current = PLAYER_LEVELS[i];
+      next = PLAYER_LEVELS[i + 1] || null;
+    }
+  }
+  const progressPct = next
+    ? Math.min(100, Math.round(((xp - current.minXp) / (next.minXp - current.minXp)) * 100))
+    : 100;
+  return { current, next, progressPct };
+}
+
+export function computePaceStatus(state, todayISO = new Date().toISOString().slice(0, 10)) {
+  const theoryTasks = state.tasks.filter((t) => t.track === "theory");
+  const totalTasks = theoryTasks.length;
+  const completedTasks = theoryTasks.filter(isTheoryTaskComplete).length;
+  const remainingTasks = totalTasks - completedTasks;
+
+  const daysSinceStart = diffDaysISO(state.settings.startDate, todayISO);
+  const daysToExam = diffDaysISO(todayISO, state.settings.targetExamDate);
+  const currentWeekIndex = getCurrentWeekIndex(state, todayISO);
+
+  // Tasks expected to be completed through the current week (or before start = 0)
+  let expectedTasks = 0;
+  if (daysSinceStart >= 0) {
+    const activeWeekIds = new Set(
+      state.weeks.slice(0, currentWeekIndex + 1).map((w) => w.id)
+    );
+    expectedTasks = theoryTasks.filter((t) => activeWeekIds.has(t.weekId)).length;
+  }
+
+  const avgTasksPerWeek = Math.max(1, totalTasks / Math.max(1, state.weeks.length));
+  const deltaTasks = completedTasks - expectedTasks;
+  const deltaWeeks = Number((deltaTasks / avgTasksPerWeek).toFixed(1));
+
+  let status = "on_track";
+  if (daysSinceStart < 0 && completedTasks === 0) {
+    status = "on_track";
+  } else if (deltaWeeks >= 0.4) {
+    status = "ahead";
+  } else if (deltaWeeks <= -0.4) {
+    status = "behind";
+  }
+
+  const weeksRemaining = Math.max(1, Math.ceil(Math.max(1, daysToExam) / 7));
+  const tasksPerWeekNeeded = Number((remainingTasks / weeksRemaining).toFixed(1));
+  const elapsedWeeks = Math.max(1, (daysSinceStart + 1) / 7);
+  const currentVelocity = Number((completedTasks / elapsedWeeks).toFixed(1));
+
+  const overdueTaskIds = [];
+  if (daysSinceStart >= 7) {
+    const pastWeekIds = new Set(state.weeks.slice(0, currentWeekIndex).map((w) => w.id));
+    for (const t of theoryTasks) {
+      if (pastWeekIds.has(t.weekId) && !isTheoryTaskComplete(t)) {
+        overdueTaskIds.push(t.id);
+      }
+    }
+  }
+
+  const phaseProgress = PHASES.map((phase) => {
+    const phaseWeekIds = new Set(
+      state.weeks.filter((w) => w.phaseId === phase.id).map((w) => w.id)
+    );
+    const pTasks = theoryTasks.filter((t) => phaseWeekIds.has(t.weekId));
+    const pDone = pTasks.filter(isTheoryTaskComplete).length;
+    return {
+      ...phase,
+      total: pTasks.length,
+      completed: pDone,
+      pct: pTasks.length ? Math.round((pDone / pTasks.length) * 100) : 0,
+    };
+  });
+
+  const srTotal = state.srTrack.length;
+  const srDone = state.srTrack.filter((s) => s.status === "done").length;
+
+  return {
+    totalTasks,
+    completedTasks,
+    remainingTasks,
+    expectedTasks,
+    deltaTasks,
+    deltaWeeks,
+    status,
+    daysSinceStart,
+    daysToExam,
+    currentWeekIndex,
+    weeksRemaining,
+    tasksPerWeekNeeded,
+    currentVelocity,
+    overdueCount: overdueTaskIds.length,
+    overdueTaskIds,
+    overallPct: totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0,
+    phaseProgress,
+    srProgress: {
+      total: srTotal,
+      completed: srDone,
+      pct: srTotal ? Math.round((srDone / srTotal) * 100) : 0,
+    },
+  };
+}
+
+export function evaluateBadges(state) {
+  const next = cloneState(state);
+  const earned = new Set(next.gamification.badges || []);
+  const theoryTasks = next.tasks.filter((t) => t.track === "theory");
+  const doneCount = theoryTasks.filter(isTheoryTaskComplete).length;
+
+  if (doneCount >= 1) earned.add("first_mission");
+
+  // Any week fully completed
+  for (const w of next.weeks) {
+    if (w.isBreakWeek) continue;
+    const wTasks = theoryTasks.filter((t) => t.weekId === w.id);
+    if (wTasks.length > 0 && wTasks.every(isTheoryTaskComplete)) {
+      earned.add("week_champion");
+      break;
+    }
+  }
+
+  // Month 1-2 foundation clear (p1 & p2)
+  const foundationWeeks = new Set(
+    next.weeks.filter((w) => w.phaseId === "p1" || w.phaseId === "p2").map((w) => w.id)
+  );
+  const foundationTasks = theoryTasks.filter((t) => foundationWeeks.has(t.weekId));
+  if (foundationTasks.length > 0 && foundationTasks.every(isTheoryTaskComplete)) {
+    earned.add("foundation_clear");
+  }
+
+  // Halfway hero
+  if (theoryTasks.length > 0 && doneCount / theoryTasks.length >= 0.5) {
+    earned.add("halfway_hero");
+  }
+
+  // Baroque & Classical listening
+  const listeningTasks = theoryTasks.filter((t) => t.category === "listening");
+  if (listeningTasks.length >= 2 && listeningTasks.every(isTheoryTaskComplete)) {
+    earned.add("baroque_listener");
+  }
+
+  // Exam ready (all 3 mock exams in Month 6 p6)
+  const p6Weeks = new Set(next.weeks.filter((w) => w.phaseId === "p6").map((w) => w.id));
+  const p6Mocks = theoryTasks.filter((t) => p6Weeks.has(t.weekId) && t.category === "mock");
+  if (p6Mocks.length >= 3 && p6Mocks.every(isTheoryTaskComplete)) {
+    earned.add("exam_ready");
+  }
+
+  // Quiz stats badges
+  const stats = next.gamification.quizStats || {};
+  if ((stats.interval_ninja?.bestPct || 0) >= 80) earned.add("rule_of_9");
+  if ((stats.chord_cadence?.bestPct || 0) >= 80) earned.add("cadence_detective");
+  if ((next.gamification.vaultClearedCount || 0) >= 3) earned.add("mistake_zero");
+
+  // Sight-reading starter
+  const srDone = next.srTrack.filter((s) => s.status === "done").length;
+  if (srDone >= 4) earned.add("sightreading_starter");
+
+  const newlyUnlocked = BADGE_DEFS.filter(
+    (b) => earned.has(b.id) && !(state.gamification.badges || []).includes(b.id)
+  );
+  next.gamification.badges = Array.from(earned);
+  return { state: next, newlyUnlocked };
+}
+
+export function setTaskStatus(state, taskId, newStatus) {
+  const next = cloneState(state);
+  const task = next.tasks.find((t) => t.id === taskId);
+  if (!task) return { state: next, newlyUnlocked: [], xpDelta: 0 };
+
+  const wasComplete = isTheoryTaskComplete(task);
+  const willComplete = newStatus === "done" || newStatus === "skipped";
+  const xpValue = newStatus === "skipped" ? Math.round((task.xp || 25) * 0.5) : task.xp || 25;
+  const oldXpValue = task.status === "skipped" ? Math.round((task.xp || 25) * 0.5) : task.status === "done" ? task.xp || 25 : 0;
+
+  task.status = newStatus;
+  task.completedAt = willComplete ? new Date().toISOString() : null;
+
+  const xpDelta = xpValue - oldXpValue;
+  next.gamification.xp = Math.max(0, (next.gamification.xp || 0) + xpDelta);
+
+  const evaluated = evaluateBadges(next);
+  return {
+    state: evaluated.state,
+    newlyUnlocked: evaluated.newlyUnlocked,
+    xpDelta: wasComplete === willComplete ? xpDelta : xpDelta,
+  };
+}
+
+export function toggleSrItem(state, itemId) {
+  const next = cloneState(state);
+  const item = next.srTrack.find((s) => s.id === itemId);
+  if (!item) return { state: next, newlyUnlocked: [] };
+
+  if (item.status === "done") {
+    item.status = "todo";
+    item.completedAt = null;
+    next.gamification.xp = Math.max(0, (next.gamification.xp || 0) - (item.xp || 30));
+  } else {
+    item.status = "done";
+    item.completedAt = new Date().toISOString();
+    next.gamification.xp = (next.gamification.xp || 0) + (item.xp || 30);
+  }
+  return evaluateBadges(next);
+}
+
+export function shiftScheduleDays(state, days) {
+  const next = cloneState(state);
+  next.settings.startDate = addDaysISO(next.settings.startDate, days);
+  next.settings.targetExamDate = addDaysISO(next.settings.targetExamDate, days);
+  next.settings.sightReadingTargetDate = addDaysISO(next.settings.sightReadingTargetDate, days);
+  return next;
+}
+
+export function renumberWeeks(weeks) {
+  return weeks.map((w, idx) => ({
+    ...w,
+    weekNumber: idx + 1,
+  }));
+}
+
+export function insertBreakWeek(state, atWeekIndex, label = "Break / Catch-Up Week") {
+  const next = cloneState(state);
+  const safeIndex = Math.max(0, Math.min(next.weeks.length, atWeekIndex));
+  const refWeek = next.weeks[Math.min(safeIndex, next.weeks.length - 1)] || { phaseId: "p1" };
+  const newId = `w_brk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+
+  next.weeks.splice(safeIndex, 0, {
+    id: newId,
+    weekNumber: safeIndex + 1,
+    phaseId: refWeek.phaseId,
+    title: label,
+    focusTip: "Rest, catch up on unfinished boxes, or play games for fun!",
+    isBreakWeek: true,
+  });
+  next.weeks = renumberWeeks(next.weeks);
+  next.settings.targetExamDate = addDaysISO(next.settings.targetExamDate, 7);
+  return next;
+}
+
+export function removeBreakWeek(state, weekId) {
+  const next = cloneState(state);
+  const week = next.weeks.find((w) => w.id === weekId);
+  if (!week || !week.isBreakWeek) return next;
+  const hasTasks = next.tasks.some((t) => t.weekId === weekId);
+  if (hasTasks) return next;
+
+  next.weeks = renumberWeeks(next.weeks.filter((w) => w.id !== weekId));
+  next.settings.targetExamDate = addDaysISO(next.settings.targetExamDate, -7);
+  return next;
+}
+
+export function moveTaskToWeek(state, taskId, targetWeekId) {
+  const next = cloneState(state);
+  const task = next.tasks.find((t) => t.id === taskId);
+  const targetWeek = next.weeks.find((w) => w.id === targetWeekId);
+  if (!task || !targetWeek) return next;
+  task.weekId = targetWeekId;
+  return next;
+}
+
+export function addCustomTask(state, { weekId, title, resourcePointer, trickHint = "", category = "book", xp = 25 }) {
+  const next = cloneState(state);
+  const targetWeek = next.weeks.find((w) => w.id === weekId) || next.weeks[0];
+  if (!targetWeek) return next;
+  const id = `t_custom_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
+  next.tasks.push({
+    id,
+    weekId: targetWeek.id,
+    track: "theory",
+    category,
+    title: title.trim(),
+    resourcePointer: resourcePointer.trim() || "Custom Resource",
+    trickHint: trickHint.trim(),
+    quizTopicId: null,
+    skippable: false,
+    status: "todo",
+    completedAt: null,
+    xp: Number(xp) || 25,
+    isCustom: true,
+  });
+  return next;
+}
+
+export function updateTask(state, taskId, patch) {
+  const next = cloneState(state);
+  const task = next.tasks.find((t) => t.id === taskId);
+  if (!task) return next;
+  if (typeof patch.title === "string") task.title = patch.title;
+  if (typeof patch.resourcePointer === "string") task.resourcePointer = patch.resourcePointer;
+  if (typeof patch.trickHint === "string") task.trickHint = patch.trickHint;
+  if (typeof patch.weekId === "string" && next.weeks.some((w) => w.id === patch.weekId)) {
+    task.weekId = patch.weekId;
+  }
+  return next;
+}
+
+export function deleteTask(state, taskId) {
+  const next = cloneState(state);
+  next.tasks = next.tasks.filter((t) => t.id !== taskId);
+  return evaluateBadges(next).state;
+}
+
+export function rebalancePlanToTargetDate(state, todayISO = new Date().toISOString().slice(0, 10)) {
+  const next = cloneState(state);
+  const currentIdx = getCurrentWeekIndex(next, todayISO);
+  const daysToExam = diffDaysISO(todayISO, next.settings.targetExamDate);
+  const weeksUntilExam = Math.max(1, Math.ceil(Math.max(1, daysToExam) / 7));
+
+  // 1. Collect all incomplete theory tasks in past weeks and pull them into current week
+  const currentWeek = next.weeks[currentIdx];
+  if (currentWeek) {
+    const pastWeekIds = new Set(next.weeks.slice(0, currentIdx).map((w) => w.id));
+    for (const t of next.tasks) {
+      if (t.track === "theory" && pastWeekIds.has(t.weekId) && !isTheoryTaskComplete(t)) {
+        t.weekId = currentWeek.id;
+      }
+    }
+  }
+
+  // 2. Remove future empty break weeks if we need to compress to meet targetExamDate
+  const futureWeeks = next.weeks.slice(currentIdx);
+  const remainingFutureCount = futureWeeks.length;
+  let condensed = false;
+
+  if (remainingFutureCount > weeksUntilExam) {
+    // First drop empty break weeks from currentIdx onward
+    const keepWeeks = [];
+    for (let i = 0; i < next.weeks.length; i++) {
+      const w = next.weeks[i];
+      if (i >= currentIdx && w.isBreakWeek && !next.tasks.some((t) => t.weekId === w.id)) {
+        continue;
+      }
+      keepWeeks.push(w);
+    }
+    next.weeks = renumberWeeks(keepWeeks);
+  }
+
+  // 3. Collect all incomplete tasks from currentIdx onward and redistribute evenly if still > weeksUntilExam
+  const newCurrentIdx = Math.min(currentIdx, Math.max(0, next.weeks.length - 1));
+  const activeWeeksAfter = next.weeks.slice(newCurrentIdx);
+  let needsLaterExamDate = false;
+  let suggestedExamDate = null;
+
+  if (activeWeeksAfter.length > weeksUntilExam) {
+    // Compress remaining incomplete tasks evenly across the available `weeksUntilExam` slots
+    const keepTargetWeeks = activeWeeksAfter.slice(0, weeksUntilExam);
+    const keepTargetIds = new Set(keepTargetWeeks.map((w) => w.id));
+    const droppedWeeks = activeWeeksAfter.slice(weeksUntilExam);
+    const droppedIds = new Set(droppedWeeks.map((w) => w.id));
+
+    const tasksToSpread = next.tasks.filter(
+      (t) => t.track === "theory" && !isTheoryTaskComplete(t) && (keepTargetIds.has(t.weekId) || droppedIds.has(t.weekId))
+    );
+
+    if (tasksToSpread.length > 0 && keepTargetWeeks.length > 0) {
+      tasksToSpread.forEach((t, idx) => {
+        const slot = Math.min(
+          keepTargetWeeks.length - 1,
+          Math.floor((idx * keepTargetWeeks.length) / tasksToSpread.length)
+        );
+        t.weekId = keepTargetWeeks[slot].id;
+      });
+      condensed = true;
+    }
+
+    // Remove dropped weeks that now have no completed tasks
+    next.weeks = renumberWeeks(
+      next.weeks.filter(
+        (w) => !droppedIds.has(w.id) || next.tasks.some((t) => t.weekId === w.id)
+      )
+    );
+
+    const maxTasksInAWeek = Math.max(
+      0,
+      ...keepTargetWeeks.map(
+        (w) => next.tasks.filter((t) => t.weekId === w.id && !isTheoryTaskComplete(t)).length
+      )
+    );
+    if (maxTasksInAWeek > 5) {
+      needsLaterExamDate = true;
+      const idealWeeks = Math.ceil(tasksToSpread.length / 3);
+      suggestedExamDate = addDaysISO(todayISO, idealWeeks * 7);
+    }
+  }
+
+  return {
+    state: next,
+    summary: {
+      pulledOverdueToWeek: currentWeek ? currentWeek.weekNumber : 1,
+      condensed,
+      weeksUntilExam,
+      needsLaterExamDate,
+      suggestedExamDate,
+    },
+  };
+}
