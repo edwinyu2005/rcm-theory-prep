@@ -16,7 +16,10 @@ import {
   addCustomTask,
   deleteTask,
   toggleSrItem,
+  recordLessonStep,
+  completeWeekLesson,
 } from "../js/planner.js";
+import { BATCH1_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
 import {
   QUIZ_GAMES,
   generateQuizSet,
@@ -39,6 +42,8 @@ async function testSyntax() {
     "js/notation.js",
     "js/quizzes.js",
     "js/storage.js",
+    "js/lessonsData.js",
+    "js/lessonPlayer.js",
     "js/app.js",
   ];
   for (const rel of files) {
@@ -57,10 +62,38 @@ function testDefaultState() {
   assert.ok(state.tasks.length >= 50, "Expected rich task list across 24 weeks");
   for (const t of state.tasks) {
     assert.ok(t.resourcePointer && t.resourcePointer.length > 3, `Missing resourcePointer on ${t.id}`);
+    assert.ok(!t.resourcePointer.includes("RCM Theory Practice App"), `Old external app reference on ${t.id}`);
     assert.equal(t.track, "theory");
   }
   assert.equal(state.srTrack.length, 18, "Expected 18 Four Star L6/L7 checkpoints");
   console.log("✓ Default 24-week plan & 12-month Sight-Reading data validated");
+}
+
+function testBatch1Lessons() {
+  for (let i = 1; i <= 8; i++) {
+    const wId = `w${i}`;
+    const lesson = getLessonForWeek(wId);
+    assert.ok(lesson, `Missing Batch 1 lesson for ${wId}`);
+    assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 3, `Too few steps in ${wId}`);
+    const diag = lesson.steps.find((s) => s.type === "diagnostic");
+    assert.ok(diag && diag.questions.length >= 5, `Missing diagnostic questions in ${wId}`);
+    for (const q of diag.questions) {
+      assert.ok(Array.isArray(q.options) && q.options.length >= 2, `Missing options on ${q.id}`);
+      assert.ok(q.answerIndex >= 0 && q.answerIndex < q.options.length, `Invalid answerIndex on ${q.id}`);
+    }
+  }
+  assert.equal(Object.keys(BATCH1_LESSONS).length, 8);
+
+  let state = createDefaultState("2026-12-07");
+  state = recordLessonStep(state, "w1", 2);
+  assert.equal(state.gamification.lessonProgress.w1.lastStep, 2);
+
+  const compRes = completeWeekLesson(state, "w1", { diagnosticPct: 100, applyDiagnosticSkip: true });
+  assert.equal(compRes.state.gamification.lessonProgress.w1.completed, true);
+  assert.equal(compRes.skippedCount, 2, "Expected 2 skippable L3 book tasks to be skipped on 100% score");
+  assert.ok(compRes.state.gamification.xp > 35, "Expected XP for lesson + tasks");
+
+  console.log("✓ Batch 1 interactive lessons (Weeks 1–8) & Diagnostic Skip logic passed");
 }
 
 function testPlannerEngine() {
@@ -239,6 +272,7 @@ async function testLiveServer() {
 async function main() {
   await testSyntax();
   testDefaultState();
+  testBatch1Lessons();
   testPlannerEngine();
   testQuizzesAndVault();
   testNotationSVG();

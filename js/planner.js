@@ -444,3 +444,78 @@ export function rebalancePlanToTargetDate(state, todayISO = new Date().toISOStri
     },
   };
 }
+
+export function recordLessonStep(state, weekId, stepIndex) {
+  const next = cloneState(state);
+  if (!next.gamification.lessonProgress) next.gamification.lessonProgress = {};
+  const prev = next.gamification.lessonProgress[weekId] || {
+    lastStep: 0,
+    maxStep: 0,
+    completed: false,
+    diagnosticBestPct: 0,
+  };
+  next.gamification.lessonProgress[weekId] = {
+    ...prev,
+    lastStep: stepIndex,
+    maxStep: Math.max(prev.maxStep || 0, stepIndex),
+  };
+  return next;
+}
+
+export function completeWeekLesson(
+  state,
+  weekId,
+  { diagnosticPct = 0, applyDiagnosticSkip = false } = {}
+) {
+  let next = cloneState(state);
+  if (!next.gamification.lessonProgress) next.gamification.lessonProgress = {};
+  const prev = next.gamification.lessonProgress[weekId] || {
+    lastStep: 0,
+    maxStep: 0,
+    completed: false,
+    diagnosticBestPct: 0,
+  };
+
+  const firstCompletion = !prev.completed;
+  next.gamification.lessonProgress[weekId] = {
+    ...prev,
+    completed: true,
+    diagnosticBestPct: Math.max(prev.diagnosticBestPct || 0, Math.round(diagnosticPct)),
+    completedAt: prev.completedAt || new Date().toISOString(),
+  };
+
+  if (firstCompletion) {
+    next.gamification.xp = (next.gamification.xp || 0) + 35;
+  }
+
+  // Mark built-in lesson/diagnostic tasks in this week as done
+  const weekTasks = next.tasks.filter((t) => t.weekId === weekId && t.track === "theory");
+  for (const t of weekTasks) {
+    const isLessonOrDiag =
+      t.category === "app" ||
+      (weekId === "w8" && t.category === "mock") ||
+      String(t.resourcePointer || "").includes("Guided Lesson");
+    if (isLessonOrDiag && t.status === "todo") {
+      next = setTaskStatus(next, t.id, "done").state;
+    }
+  }
+
+  // Apply Diagnostic Skip to skippable book tasks if score >= 80%
+  let skippedCount = 0;
+  if (applyDiagnosticSkip && diagnosticPct >= 80) {
+    for (const t of weekTasks) {
+      if (t.skippable && t.status === "todo") {
+        next = setTaskStatus(next, t.id, "skipped").state;
+        skippedCount++;
+      }
+    }
+  }
+
+  const evalRes = evaluateBadges(next);
+  return {
+    state: evalRes.state,
+    newlyUnlocked: evalRes.newlyUnlocked,
+    skippedCount,
+    firstCompletion,
+  };
+}

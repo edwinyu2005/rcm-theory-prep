@@ -50,13 +50,13 @@ const WEEK_BLUEPRINTS = [
   {
     phaseId: "p1",
     title: "L3 Diagnostic: Notes & Rhythm",
-    focusTip: "Test first in RCM Theory Practice — skip anything you score 90%+ on!",
+    focusTip: "Take the built-in Week 1 Guided Lesson & Diagnostic first — score 80%+ to skip easy book pages!",
     tasks: [
       {
         category: "app",
-        title: "Play L3 Diagnostic Quiz (Notes & Rhythm)",
-        resourcePointer: "RCM Theory Practice App · Level 3",
-        trickHint: "Score 90%+ on a topic = unlock skipping that section in the L3 book!",
+        title: "Play Week 1 Guided Lesson & L3 Diagnostic",
+        resourcePointer: "Guided Lesson · Week 1 (Notes & Rhythm)",
+        trickHint: "Score 80%+ on the built-in Diagnostic = unlock skipping easy L3 book pages!",
         quizTopicId: "rhythm_blaster:L3-L5",
         skippable: false,
         xp: 25,
@@ -105,9 +105,10 @@ const WEEK_BLUEPRINTS = [
       },
       {
         category: "app",
-        title: "Clear Level 3 Mistake Book to 0",
-        resourcePointer: "RCM Theory Practice App · L3 Mistake Book",
-        trickHint: "Treat clearing the Mistake Book like clearing a boss level.",
+        title: "Complete Week 2 Lesson & Clear Mistake Vault",
+        resourcePointer: "Guided Lesson · Week 2 & Quiz Arcade · Mistake Vault",
+        trickHint: "Treat clearing the Mistake Vault like clearing a boss level.",
+        quizTopicId: "mistake_vault",
         skippable: false,
         xp: 35,
       },
@@ -120,9 +121,9 @@ const WEEK_BLUEPRINTS = [
     tasks: [
       {
         category: "app",
-        title: "Play L4 Diagnostic Quiz (Keys & Scales)",
-        resourcePointer: "RCM Theory Practice App · Level 4",
-        trickHint: "90%+ in the app lets you skip the easy book pages.",
+        title: "Play Week 3 Guided Lesson & L4 Minor Diagnostic",
+        resourcePointer: "Guided Lesson · Week 3 (Minor Scales)",
+        trickHint: "Score 80%+ on the built-in Diagnostic to skip easy L4 book pages.",
         skippable: false,
         xp: 25,
       },
@@ -170,9 +171,10 @@ const WEEK_BLUEPRINTS = [
       },
       {
         category: "app",
-        title: "Clear Level 4 Mistake Book to 0",
-        resourcePointer: "RCM Theory Practice App · L4 Mistake Book",
+        title: "Complete Week 4 Lesson & Clear L4 Mistake Vault",
+        resourcePointer: "Guided Lesson · Week 4 & Quiz Arcade · Mistake Vault",
         trickHint: "Month 1 Boss Fight — clear every single error!",
+        quizTopicId: "mistake_vault",
         skippable: false,
         xp: 40,
       },
@@ -187,8 +189,8 @@ const WEEK_BLUEPRINTS = [
     tasks: [
       {
         category: "app",
-        title: "Play L5 Diagnostic Quiz (Keys & Scales)",
-        resourcePointer: "RCM Theory Practice App · Level 5",
+        title: "Play Week 5 Guided Lesson & L5 Keys Diagnostic",
+        resourcePointer: "Guided Lesson · Week 5 (Keys up to 4♯/4♭)",
         trickHint: "See what you already know from L6 piano before opening the L5 book.",
         skippable: false,
         xp: 25,
@@ -270,17 +272,17 @@ const WEEK_BLUEPRINTS = [
     tasks: [
       {
         category: "app",
-        title: "Clear Level 5 Mistake Book to 0",
-        resourcePointer: "RCM Theory Practice App · L5 Mistake Book",
-        trickHint: "Clear every remaining L5 question!",
+        title: "Complete Week 8 Cheat Sheet Review",
+        resourcePointer: "Guided Lesson · Week 8 (Mastery Review)",
+        trickHint: "Review the 4-trick cheat sheet before your 10-question Mastery Check!",
         skippable: false,
         xp: 35,
       },
       {
         category: "mock",
-        title: "Pass 1 Timed Level 5 Practice Test (goal ≥80%)",
-        resourcePointer: "RCM Theory Practice App · Level 5 Exam",
-        trickHint: "Skip hard questions first, come back at the end.",
+        title: "Pass 10-Question Level 5 Mastery Test (goal ≥80%)",
+        resourcePointer: "Guided Lesson · Week 8 Mastery Mock",
+        trickHint: "Skip hard questions first in your head, use piano landmarks!",
         skippable: false,
         xp: 50,
       },
@@ -833,6 +835,7 @@ export function createDefaultState(startDateISO = getNextMondayISO()) {
       mistakeVault: [],
       vaultClearedCount: 0,
       audioPlayedCount: 0,
+      lessonProgress: {},
     },
     updatedAt: new Date().toISOString(),
   };

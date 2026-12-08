@@ -30,11 +30,25 @@ export function isValidState(obj) {
 function normalizeState(raw) {
   const fallback = createDefaultState();
   if (!isValidState(raw)) return fallback;
+  const migratedTasks = raw.tasks.map((t) => {
+    const pointer = String(t.resourcePointer || "");
+    if (!pointer.includes("RCM Theory Practice App")) return t;
+    return {
+      ...t,
+      title: String(t.title || "").replace("RCM Theory Practice", "Built-in Diagnostic"),
+      resourcePointer: pointer.replace("RCM Theory Practice App", "Built-in Guided Lesson"),
+    };
+  });
   return {
     ...fallback,
     ...raw,
+    tasks: migratedTasks,
     settings: { ...fallback.settings, ...raw.settings },
-    gamification: { ...fallback.gamification, ...raw.gamification },
+    gamification: {
+      ...fallback.gamification,
+      ...raw.gamification,
+      lessonProgress: raw.gamification.lessonProgress || {},
+    },
   };
 }
 

@@ -42,12 +42,19 @@ import {
   exportStateJSON,
   importStateFile,
 } from "./storage.js";
+import { getLessonForWeek } from "./lessonsData.js";
+import {
+  createLessonSession,
+  renderLessonPlayer,
+  handleLessonPlayerClick,
+} from "./lessonPlayer.js";
 
 let state = null;
 let activeTab = "today"; // "today" | "plan" | "arcade" | "status"
 let planTrackView = "theory"; // "theory" | "sr"
 let selectedMonthFilter = "current"; // "current" | "p1".."p6" | "all"
 let activeWeekId = null; // null = Roadmap list, string = focused Single-Week Mission View
+let activeLessonSession = null; // active Guided Lesson player session
 let parentEditMode = false;
 
 const openTrickIds = new Set();
@@ -139,6 +146,7 @@ function switchTab(tabName) {
   activeTab = tabName;
   if (tabName !== "plan") {
     activeWeekId = null;
+    activeLessonSession = null;
   }
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
@@ -152,6 +160,30 @@ function switchTab(tabName) {
 
 function openWeekMission(weekId) {
   activeWeekId = weekId;
+  activeLessonSession = null;
+  activeTab = "plan";
+  planTrackView = "theory";
+  document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === "plan");
+  });
+  document.querySelectorAll(".view").forEach((v) => {
+    v.classList.toggle("active", v.id === "view-plan");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  renderApp();
+}
+
+function startWeekLesson(weekId) {
+  const lesson = getLessonForWeek(weekId);
+  if (!lesson) {
+    openWeekMission(weekId);
+    return;
+  }
+  const weekIdx = state.weeks.findIndex((w) => w.id === weekId);
+  const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : 1;
+  const saved = state.gamification.lessonProgress?.[weekId] || null;
+  activeWeekId = weekId;
+  activeLessonSession = createLessonSession(lesson, weekNumber, saved);
   activeTab = "plan";
   planTrackView = "theory";
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
@@ -236,7 +268,15 @@ function renderTodayView() {
       ? `🐢 Behind by ${Math.abs(pace.deltaWeeks)} wk`
       : "✅ On Track";
 
-  const ctaLabel = allWeekDone
+  const weekLesson = currentWeek ? getLessonForWeek(currentWeek.id) : null;
+  const lessonSaved = currentWeek ? state.gamification.lessonProgress?.[currentWeek.id] : null;
+  const ctaLabel = weekLesson
+    ? lessonSaved?.completed
+      ? `✓ Review Week ${currentWeek.weekNumber} Lesson →`
+      : lessonSaved?.lastStep > 0
+      ? `▶ Continue Week ${currentWeek.weekNumber} Lesson (Step ${lessonSaved.lastStep + 1}/${weekLesson.steps.length}) →`
+      : `▶ Start Week ${currentWeek.weekNumber} Lesson →`
+    : allWeekDone
     ? `Review Week ${currentWeek.weekNumber} (${weekDone}/${weekTasks.length} Done) →`
     : weekDone > 0
     ? `Continue Week ${currentWeek.weekNumber} (${weekDone}/${weekTasks.length} Done) →`
@@ -272,10 +312,15 @@ function renderTodayView() {
           : `<div style="height:14px;"></div>`
       }
 
-      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-        <button type="button" class="btn-chess-green btn-lg" data-open-week="${currentWeek ? currentWeek.id : ""}">
+      <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+        <button type="button" class="btn-chess-green btn-lg" ${weekLesson ? `data-start-lesson="${currentWeek.id}"` : `data-open-week="${currentWeek ? currentWeek.id : ""}"`}>
           ${escapeHtml(ctaLabel)}
         </button>
+        ${
+          weekLesson
+            ? `<button type="button" class="btn-chess-stone" data-open-week="${currentWeek.id}">Checklist (${weekDone}/${weekTasks.length})</button>`
+            : ""
+        }
         ${
           pace.status === "behind" || pace.overdueCount > 0
             ? `<button type="button" class="btn-chess-amber" id="today-rebalance-btn">⚡ Catch Up &amp; Rebalance (${pace.overdueCount} overdue)</button>`
@@ -386,6 +431,12 @@ function renderPlanView() {
   const today = todayISO();
   const pace = computePaceStatus(state, today);
 
+  // Layer 3: Guided Interactive Lesson Player
+  if (activeLessonSession) {
+    renderLessonPlayer(el, activeLessonSession, state);
+    return;
+  }
+
   // Layer 2: Focused Single-Week Mission View
   if (activeWeekId) {
     const weekIdx = state.weeks.findIndex((w) => w.id === activeWeekId);
@@ -404,8 +455,33 @@ function renderPlanView() {
 
     const prevWeek = weekIdx > 0 ? state.weeks[weekIdx - 1] : null;
     const nextWeek = weekIdx < state.weeks.length - 1 ? state.weeks[weekIdx + 1] : null;
+    const weekLesson = getLessonForWeek(week.id);
+    const lessonSaved = state.gamification.lessonProgress?.[week.id];
 
     el.innerHTML = `
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
+          : ""
+      }
+
       <div class="card">
         <div class="card-head">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -438,6 +514,29 @@ function renderPlanView() {
       ${
         allDone
           ? `<div class="celebrate-box">🎉 Week ${week.weekNumber} Complete! Great work — take a break or jump to the next week.</div>`
+          : ""
+      }
+
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
           : ""
       }
 
@@ -559,6 +658,9 @@ function renderPlanView() {
       else if (hasOverdue) pill = `<span class="pill pill-overdue">Overdue</span>`;
       else if (isCurrent) pill = `<span class="pill pill-on_track">This Week</span>`;
 
+      const hasLesson = Boolean(getLessonForWeek(w.id));
+      const lessonDone = Boolean(state.gamification.lessonProgress?.[w.id]?.completed);
+
       return `
         <div class="card-soft" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px; ${isCurrent ? "border-color:var(--green);" : ""}">
           <div>
@@ -567,14 +669,23 @@ function renderPlanView() {
               ${pill}
             </div>
             <div style="font-weight:900; font-size:1.02rem; margin-top:8px;">${escapeHtml(w.title)}</div>
-            <div class="muted" style="font-size:0.82rem; margin-top:2px;">${range.label}</div>
+            <div class="muted" style="font-size:0.82rem; margin-top:2px;">
+              ${range.label}${hasLesson ? ` · ${lessonDone ? "🎓 Lesson ✓" : "🎓 Interactive Lesson"}` : ""}
+            </div>
             <div class="bar-track" style="margin-top:10px;">
               <div class="bar-fill" style="width:${pct}%"></div>
             </div>
           </div>
-          <button type="button" class="${isComplete ? "btn-chess-stone" : "btn-chess-green"} btn-sm" data-open-week="${w.id}">
-            ${isComplete ? "Review Week" : wDone > 0 ? "Continue Week" : "Open Week"} →
-          </button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${
+              hasLesson
+                ? `<button type="button" class="${lessonDone ? "btn-chess-stone" : "btn-chess-green"} btn-sm" style="flex:1;" data-start-lesson="${w.id}">${lessonDone ? "Review Lesson" : "▶ Start Lesson"}</button>`
+                : ""
+            }
+            <button type="button" class="${hasLesson ? "btn-chess-stone" : isComplete ? "btn-chess-stone" : "btn-chess-green"} btn-sm" style="${hasLesson ? "" : "flex:1;"}" data-open-week="${w.id}">
+              ${hasLesson ? `Checklist (${wDone}/${wTasks.length})` : isComplete ? "Review Week →" : wDone > 0 ? "Continue Week →" : "Open Week →"}
+            </button>
+          </div>
         </div>
       `;
     })
@@ -606,6 +717,29 @@ function renderArcadeView() {
   if (!quizSession) {
     const vaultCount = (state.gamification.mistakeVault || []).length;
     el.innerHTML = `
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
+          : ""
+      }
+
       <div class="card">
         <div class="card-head">
           <div>
@@ -901,16 +1035,85 @@ function renderStatusView() {
 
   el.innerHTML = `
     <div class="grid-3">
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
+          : ""
+      }
+
       <div class="card">
         <div class="kicker">6-Mo Theory</div>
         <div class="h1" style="margin-top:4px;">${pace.overallPct}%</div>
         <div class="muted">${pace.completedTasks}/${pace.totalTasks} tasks done</div>
       </div>
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
+          : ""
+      }
+
       <div class="card">
         <div class="kicker">12-Mo Sight-Reading</div>
         <div class="h1" style="margin-top:4px;">${pace.srProgress.pct}%</div>
         <div class="muted">${pace.srProgress.completed}/${pace.srProgress.total} Four Star sets</div>
       </div>
+      ${
+        weekLesson
+          ? `
+            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <div>
+                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
+                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
+                <div class="muted" style="margin-top:2px;">
+                  ${
+                    lessonSaved?.completed
+                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
+                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
+                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
+              </button>
+            </div>
+          `
+          : ""
+      }
+
       <div class="card">
         <div class="kicker">Current Rank</div>
         <div class="h2" style="margin-top:6px;">${levelInfo.current.badge} ${escapeHtml(levelInfo.current.title)}</div>
@@ -1171,15 +1374,42 @@ function renderApp() {
 }
 
 function handleActionClick(e) {
-  const openWeekBtn = e.target.closest("[data-open-week]");
-  if (openWeekBtn && !openWeekBtn.disabled) {
-    openWeekMission(openWeekBtn.dataset.openWeek);
-    return;
-  }
-
   const tabBtn = e.target.closest("[data-tab]");
   if (tabBtn) {
     switchTab(tabBtn.dataset.tab);
+    return;
+  }
+
+  if (activeTab === "plan" && activeLessonSession) {
+    const planEl = document.getElementById("view-plan");
+    const handled = handleLessonPlayerClick(e, {
+      session: activeLessonSession,
+      state,
+      containerEl: planEl,
+      onUpdateState: (nextState, opts = {}) => {
+        state = saveState(nextState);
+        updateChrome();
+        if (opts.render) renderPlanView();
+      },
+      onExitLesson: () => {
+        activeLessonSession = null;
+        renderApp();
+      },
+      onToast: showToast,
+    });
+    if (handled) return;
+  }
+
+  const startLessonBtn = e.target.closest("[data-start-lesson]");
+  if (startLessonBtn && !startLessonBtn.disabled) {
+    unlockAudio();
+    startWeekLesson(startLessonBtn.dataset.startLesson);
+    return;
+  }
+
+  const openWeekBtn = e.target.closest("[data-open-week]");
+  if (openWeekBtn && !openWeekBtn.disabled) {
+    openWeekMission(openWeekBtn.dataset.openWeek);
     return;
   }
 

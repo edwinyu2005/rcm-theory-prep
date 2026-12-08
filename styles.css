@@ -1109,6 +1109,134 @@ button, input, select {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
 }
 
+/* Batch 1 Interactive Lesson Player */
+.lesson-step-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lesson-step-pill {
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  border: 2px solid var(--card-border);
+  background: var(--card-soft);
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lesson-step-pill.done {
+  background: var(--green-soft);
+  border-color: #86efac;
+  color: var(--green-ink);
+}
+
+.lesson-step-pill.active {
+  background: var(--sidebar-bg);
+  border-color: var(--sidebar-bg);
+  color: #ffffff;
+}
+
+.explorer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  width: 100%;
+}
+
+.flip-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.flip-card {
+  min-height: 118px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 2px solid var(--card-border);
+  border-bottom: 4px solid var(--stone-edge);
+  background: var(--card-soft);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  cursor: pointer;
+  gap: 6px;
+}
+
+.flip-card.is-flipped {
+  background: var(--green-soft);
+  border-color: var(--green);
+  border-bottom-color: var(--green-edge);
+}
+
+.flip-tag {
+  font-size: 0.7rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--green-edge);
+}
+
+.flip-main {
+  font-weight: 900;
+  font-size: 0.96rem;
+}
+
+.flip-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.rhythm-pulse-grid {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pulse-beat {
+  min-width: 58px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  border: 2px solid var(--card-border);
+  background: var(--card-soft);
+  text-align: center;
+  font-weight: 900;
+  transition: transform 0.08s ease, background 0.1s ease;
+}
+
+.pulse-beat.is-accent {
+  border-color: var(--sidebar-bg);
+  background: #e5e2dc;
+}
+
+.pulse-beat.is-lit {
+  background: var(--green);
+  border-color: var(--green-edge);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
+.diagnostic-score-card {
+  width: 100%;
+  padding: 28px 18px;
+  border-radius: 16px;
+  background: var(--card-soft);
+  border: 2px solid var(--card-border);
+  text-align: center;
+}
+
 @media print {
   .no-print { display: none !important; }
   .workspace { padding: 0; }
