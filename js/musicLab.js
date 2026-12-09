@@ -4,6 +4,11 @@ import {
   handleRhythmDoctorClick,
   playDoctorMeasure,
 } from "./labRhythmDoctor.js";
+import {
+  createScaleStepperSession,
+  renderScaleStepper,
+  handleScaleStepperClick,
+} from "./labScaleStepper.js";
 
 export const LAB_MODULES = [
   {
@@ -51,6 +56,9 @@ export function createLabSession(labId) {
       playDoctorMeasure(s.rounds[0]);
     }
     return s;
+  }
+  if (labId === "scale_stepper") {
+    return createScaleStepperSession();
   }
   const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
   return {
@@ -111,6 +119,10 @@ export function renderLabView(containerEl, activeLabSession, state) {
     renderRhythmDoctor(containerEl, activeLabSession);
     return;
   }
+  if (activeLabSession.labId === "scale_stepper") {
+    renderScaleStepper(containerEl, activeLabSession);
+    return;
+  }
 
   containerEl.innerHTML = `
     <div class="card" style="text-align:center; padding:32px 20px;">
@@ -130,6 +142,9 @@ export function handleLabClick(target, containerEl, session, state, callbacks = 
   }
   if (session.labId === "rhythm_doctor") {
     return handleRhythmDoctorClick(target, containerEl, session, state, callbacks);
+  }
+  if (session.labId === "scale_stepper") {
+    return handleScaleStepperClick(target, containerEl, session, state, callbacks);
   }
   return false;
 }

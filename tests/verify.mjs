@@ -28,6 +28,7 @@ import {
 } from "../js/dailyTactics.js";
 import { LAB_MODULES } from "../js/musicLab.js";
 import { RHYTHM_DOCTOR_PUZZLES, createRhythmDoctorSession } from "../js/labRhythmDoctor.js";
+import { SCALE_MISSIONS, createScaleStepperSession } from "../js/labScaleStepper.js";
 import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
@@ -75,6 +76,7 @@ async function testSyntax() {
     "js/lessonPlayer.js",
     "js/dailyTactics.js",
     "js/labRhythmDoctor.js",
+    "js/labScaleStepper.js",
     "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -588,7 +590,25 @@ async function testDailyTacticsAndElo() {
   const rdSess = createRhythmDoctorSession();
   assert.equal(rdSess.rounds.length, 6);
 
-  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor & Music Lab shell passed");
+  // Scale Stepper intervals (Major vs Harmonic Minor) & piano bounds [55..79]
+  assert.ok(SCALE_MISSIONS.length >= 10);
+  for (const sc of SCALE_MISSIONS) {
+    assert.equal(sc.midis.length, 8);
+    const diffs = [];
+    for (let i = 1; i < sc.midis.length; i++) diffs.push(sc.midis[i] - sc.midis[i - 1]);
+    for (const midi of sc.midis) {
+      assert.ok(midi >= 55 && midi <= 79, `Scale note ${midi} in ${sc.title} out of G3-G5 piano bounds`);
+    }
+    assert.deepEqual(
+      diffs,
+      sc.isHarmonicMinor ? [2, 1, 2, 2, 1, 3, 1] : [2, 2, 1, 2, 2, 2, 1],
+      `Wrong scale intervals for ${sc.title}`
+    );
+  }
+  const scSess = createScaleStepperSession();
+  assert.equal(scSess.missions.length, SCALE_MISSIONS.length);
+
+  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor & Scale Stepper passed");
 }
 
 async function main() {
