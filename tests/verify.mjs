@@ -24,6 +24,9 @@ import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
   generateEarBattleSet,
+  generateIntervalDojoSet,
+  generateRhythmClapbackSet,
+  generateMelodyPlaybackSet,
   createArcadeSession,
   finalizeArcadeSession,
 } from "../js/arcadeGames.js";
@@ -60,6 +63,7 @@ async function testSyntax() {
     "js/lessonsDataBatch2.js",
     "js/wheelOfFifths.js",
     "js/lessonPlayer.js",
+    "js/earGamesData.js",
     "js/arcadeGames.js",
     "js/app.js",
     "scripts/stamp-dist.mjs",
@@ -233,9 +237,14 @@ async function testAppViewsSmoke() {
   appMod.switchTab("arcade");
   const arcadeHtml = elements.get("view-arcade").innerHTML;
   assert.ok(arcadeHtml.includes("Arcade Games"), "Play Arcade Games section missing");
+  assert.ok(arcadeHtml.includes("Level 6"), "Level 6 selector missing");
+  assert.ok(arcadeHtml.includes("Level 7"), "Level 7 selector missing");
   assert.ok(arcadeHtml.includes("Theory Rush"), "Theory Rush card missing");
   assert.ok(arcadeHtml.includes("Note Speed Run"), "Note Speed Run card missing");
-  assert.ok(arcadeHtml.includes("Ear Battle (L7 Prep)"), "Ear Battle card missing");
+  assert.ok(arcadeHtml.includes("Ear Battle"), "Ear Battle card missing");
+  assert.ok(arcadeHtml.includes("Interval Ear Dojo"), "Interval Ear Dojo card missing");
+  assert.ok(arcadeHtml.includes("Rhythm Clapback"), "Rhythm Clapback card missing");
+  assert.ok(arcadeHtml.includes("Melody Playback Lab"), "Melody Playback Lab card missing");
   assert.ok(arcadeHtml.includes("Play Topic Quizzes"), "Play Topic Quizzes header missing");
   assert.ok(arcadeHtml.includes("Key Signature Sprint"), "Play games missing");
 
@@ -423,10 +432,17 @@ async function testLiveServer() {
 }
 
 async function testNewArcadeGames() {
-  assert.equal(ARCADE_GAMES.length, 3);
+  assert.equal(ARCADE_GAMES.length, 6);
   assert.deepEqual(
     ARCADE_GAMES.map((g) => g.id),
-    ["puzzle_rush", "note_speed_run", "ear_battle"]
+    [
+      "puzzle_rush",
+      "note_speed_run",
+      "ear_battle",
+      "interval_ear_dojo",
+      "rhythm_clapback",
+      "melody_playback",
+    ]
   );
 
   for (let i = 0; i < 20; i++) {
@@ -436,11 +452,43 @@ async function testNewArcadeGames() {
     assert.ok(nq.svg.includes("<svg"));
   }
 
-  const earSet = generateEarBattleSet("All", 8);
-  assert.equal(earSet.length, 8);
-  for (const eq of earSet) {
+  // Verify L6 excludes Dim7 while L7 includes Dim7 & L7 progressions
+  const earL6 = generateEarBattleSet("L6", 12);
+  assert.equal(earL6.length, 12);
+  for (const eq of earL6) {
     assert.ok(eq.answerIndex >= 0 && eq.answerIndex < eq.options.length);
     assert.ok(Array.isArray(eq.audioPayload) && eq.audioPayload.length >= 2);
+    if (eq.kind.includes("Chord Colour")) {
+      assert.ok(!eq.options.some((o) => o.includes("Diminished 7th")), "L6 should not include dim7");
+    }
+  }
+
+  const earL7 = generateEarBattleSet("L7", 12);
+  assert.ok(earL7.some((eq) => eq.options.some((o) => o.includes("Diminished 7th"))), "L7 should include dim7");
+  assert.ok(earL7.some((eq) => eq.options.some((o) => o.includes("V7"))), "L7 progressions should include V7");
+
+  const dojoDown = generateIntervalDojoSet("L6", "down", 8);
+  assert.equal(dojoDown.length, 8);
+  for (const dq of dojoDown) {
+    assert.equal(dq.direction, "down");
+    assert.ok(dq.audioPayload[1] < dq.audioPayload[0], "Descending interval must move down");
+  }
+
+  const clapL6 = generateRhythmClapbackSet("L6", 6);
+  assert.equal(clapL6.length, 6);
+  assert.ok(clapL6.some((rq) => rq.timeSig === "6/8"), "L6 Rhythm Clapback must include 6/8 compound meter");
+  for (const rq of clapL6) {
+    assert.equal(rq.choices.length, 4);
+    assert.ok(rq.answerIndex >= 0 && rq.answerIndex < 4);
+  }
+
+  const pbL7 = generateMelodyPlaybackSet("L7", 6);
+  assert.equal(pbL7.length, 6);
+  for (const mq of pbL7) {
+    assert.equal(mq.expectedMidis.length, 6);
+    for (const midi of mq.expectedMidis) {
+      assert.ok(midi >= 55 && midi <= 79, `Melody MIDI ${midi} outside G3-G5 piano bounds`);
+    }
   }
 
   let st = createDefaultState("2026-12-07");
@@ -460,7 +508,11 @@ async function testNewArcadeGames() {
   assert.equal(st.gamification.arcadeStats.ear_battle.bestPct, 88);
   assert.ok(st.gamification.badges.includes("golden_ears"), "Expected golden_ears badge");
 
-  console.log("✓ New Arcade Games (Theory Rush, Note Speed Run, L7 Ear Battle) & badges passed");
+  const clapDone = recordArcadeResult(st, "rhythm_clapback", { score: 5, total: 6, pct: 83, xpEarned: 50 });
+  st = clapDone.state;
+  assert.ok(st.gamification.badges.includes("rhythm_pro"), "Expected rhythm_pro badge");
+
+  console.log("✓ New Arcade Games (All 6 modes, L3-L7 filtering, Interval Dojo, Rhythm Clapback, Melody Playback & badges) passed");
 }
 
 async function main() {

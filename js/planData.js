@@ -19,7 +19,8 @@ export const BADGE_DEFS = [
   { id: "sightreading_starter", name: "Steady Beat", icon: "👀", desc: "Complete 4 Four Star sight-reading/playback checkpoints." },
   { id: "wheel_wizard", name: "Wheel Wizard", icon: "🎡", desc: "Master the interactive Wheel of Fifths session." },
   { id: "rush_legend", name: "Rush Legend", icon: "⚡", desc: "Score 10+ in Theory Rush or 12+ in Note Speed Run." },
-  { id: "golden_ears", name: "Golden Ears", icon: "🎧", desc: "Score 80%+ on L7 Ear Battle." },
+  { id: "golden_ears", name: "Golden Ears", icon: "🎧", desc: "Score 80%+ on Ear Battle or Interval Ear Dojo." },
+  { id: "rhythm_pro", name: "Rhythm & Echo Pro", icon: "🥁", desc: "Score 80%+ on Rhythm Clapback or Melody Playback Lab." },
   { id: "exam_ready", name: "Level 6 Exam Ready", icon: "🏆", desc: "Complete all 3 paper practice exams in Month 6." },
 ];
 

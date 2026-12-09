@@ -50,13 +50,14 @@ import {
 } from "./lessonPlayer.js";
 import {
   ARCADE_GAMES,
+  EAR_GAME_IDS,
   createArcadeSession,
   startArcadeTimers,
   cleanupArcadeTimers,
   finalizeArcadeSession,
   renderArcadeGame,
   handleArcadeGameClick,
-  playEarBattlePrompt,
+  playArcadeRoundAudio,
 } from "./arcadeGames.js";
 
 let state = null;
@@ -736,6 +737,13 @@ function getArcadeCallbacks() {
     onReplay: (gameId, levelMode) => {
       startArcadeGame(gameId, levelMode);
     },
+    onSwitchLevel: (gameId, newLevel) => {
+      selectedLevelMode = newLevel;
+      startArcadeGame(gameId, newLevel);
+    },
+    onSwitchDirection: (newDir) => {
+      startArcadeGame("interval_ear_dojo", selectedLevelMode, { directionMode: newDir });
+    },
     onOutOfHearts: () => {
       completeArcadeSession("out_of_hearts");
     },
@@ -753,19 +761,21 @@ function completeArcadeSession(reason = "complete") {
   newlyUnlocked.forEach((b) => showToast(`🏆 Badge Unlocked: ${b.icon} ${b.name}!`));
 }
 
-function startArcadeGame(gameId, levelMode = selectedLevelMode) {
+function startArcadeGame(gameId, levelMode = selectedLevelMode, extra = {}) {
   unlockAudio();
   quizSession = null;
-  const prevBest = state.gamification.arcadeStats?.[gameId]?.bestScore || 0;
-  arcadeSession = createArcadeSession(gameId, levelMode, prevBest);
+  const prevBest = EAR_GAME_IDS.has(gameId)
+    ? state.gamification.arcadeStats?.[gameId]?.bestPct || 0
+    : state.gamification.arcadeStats?.[gameId]?.bestScore || 0;
+  arcadeSession = createArcadeSession(gameId, levelMode, prevBest, extra);
   renderArcadeView();
 
   if (typeof arcadeSession.timeLeft === "number") {
     startArcadeTimers(arcadeSession, {
       onExpire: () => completeArcadeSession("time_up"),
     });
-  } else if (arcadeSession.gameId === "ear_battle" && arcadeSession.questions?.[0]) {
-    playEarBattlePrompt(arcadeSession.questions[0]);
+  } else if (EAR_GAME_IDS.has(arcadeSession.gameId)) {
+    playArcadeRoundAudio(arcadeSession);
   }
 }
 
@@ -796,13 +806,18 @@ function renderArcadeView() {
         <div class="card-head">
           <div>
             <h1 class="h1">🔥 Arcade Games</h1>
-            <div class="muted">Fast Chess.com-style sprints, piano speed drills &amp; Level 7 ear battles!</div>
+            <div class="muted">Pick L3–L5, Level 6, or Level 7 for speed sprints, intervals, rhythms &amp; ear playback!</div>
           </div>
           <div class="seg-row">
-            ${["All", "L3-L5", "L6"]
+            ${[
+              { id: "All", label: "All Levels" },
+              { id: "L3-L5", label: "L3–L5" },
+              { id: "L6", label: "Level 6" },
+              { id: "L7", label: "Level 7" },
+            ]
               .map(
                 (lvl) =>
-                  `<button type="button" class="seg-pill ${selectedLevelMode === lvl ? "active" : ""}" data-quiz-level="${lvl}">${lvl === "All" ? "All Levels" : lvl}</button>`
+                  `<button type="button" class="seg-pill ${selectedLevelMode === lvl.id ? "active" : ""}" data-quiz-level="${lvl.id}">${lvl.label}</button>`
               )
               .join("")}
           </div>
@@ -811,14 +826,13 @@ function renderArcadeView() {
         <div class="grid-3" style="margin-top:14px;">
           ${ARCADE_GAMES.map((g) => {
             const stat = state.gamification.arcadeStats?.[g.id];
-            const bestLabel =
-              g.id === "ear_battle"
-                ? stat
-                  ? `Best ${stat.bestPct}%`
-                  : ""
-                : stat
-                ? `Best ${stat.bestScore}`
-                : "";
+            const bestLabel = EAR_GAME_IDS.has(g.id)
+              ? stat
+                ? `Best ${stat.bestPct}%`
+                : ""
+              : stat
+              ? `Best ${stat.bestScore}`
+              : "";
             return `
               <div class="card-soft" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
                 <div>

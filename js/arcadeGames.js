@@ -7,9 +7,26 @@ import {
   playChord,
   playCadence,
   playProgression,
+  playMelody,
+  playWoodblock,
+  playRhythmPattern,
   playChime,
 } from "./audio.js";
 import { recordArcadeResult } from "./planner.js";
+import {
+  normalizeEarLevel,
+  generateEarBattleSet,
+  generateIntervalDojoSet,
+  generateRhythmClapbackSet,
+  generateMelodyPlaybackSet,
+} from "./earGamesData.js";
+
+export {
+  generateEarBattleSet,
+  generateIntervalDojoSet,
+  generateRhythmClapbackSet,
+  generateMelodyPlaybackSet,
+};
 
 export const ARCADE_GAMES = [
   {
@@ -30,13 +47,44 @@ export const ARCADE_GAMES = [
   },
   {
     id: "ear_battle",
-    title: "Ear Battle (L7 Prep)",
+    title: "Ear Battle",
     icon: "🎧",
-    badge: "8 Audio Rounds",
-    tag: "Level 7 Ear Prep",
-    desc: "Pure listening challenge! Tell apart Major, Minor, Dom7 & Dim7 chords, intervals, and I–IV–V–V7 chord progressions.",
+    badge: "8 Rounds · L3–L7",
+    tag: "Chords, Intervals & Cadences",
+    desc: "Switch between L3–L5, Level 6, and Level 7! Spot Major/Minor/Dom7/Dim7 chords, intervals above/below & chord progressions.",
+  },
+  {
+    id: "interval_ear_dojo",
+    title: "Interval Ear Dojo",
+    icon: "🎯",
+    badge: "8 Rounds · Up & Down",
+    tag: "Above & Below Intervals",
+    desc: "Train RCM ascending & descending intervals (m2 to Octave) with Melodic vs Harmonic toggles and song-clue hints!",
+  },
+  {
+    id: "rhythm_clapback",
+    title: "Rhythm Clapback",
+    icon: "🥁",
+    badge: "6 Rounds · Tap & Match",
+    tag: "4/4, 3/4, 6/8 & Syncopation",
+    desc: "Hear the count-in + drum rhythm, tap along on the Rhythm Pad, and spot the matching 4/4, 6/8 compound, or syncopated bar!",
+  },
+  {
+    id: "melody_playback",
+    title: "Melody Playback Lab",
+    icon: "🎶",
+    badge: "6 Rounds · Live Piano",
+    tag: "RCM Ear Playback",
+    desc: "Hear the tonic chord and a 4–6 note melody in Major or Minor keys, then echo it back on the 2-octave piano!",
   },
 ];
+
+export const EAR_GAME_IDS = new Set([
+  "ear_battle",
+  "interval_ear_dojo",
+  "rhythm_clapback",
+  "melody_playback",
+]);
 
 const RUSH_POOL = [
   "key_sprint",
@@ -80,6 +128,8 @@ const BASS_NATURALS = [
 
 const SHARPABLE_LETTERS = new Set(["F", "C", "G", "D"]);
 const FLATTABLE_LETTERS = new Set(["B", "E", "A"]);
+const PITCH_NAMES_SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const PITCH_NAMES_FLAT = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 
 let activeTimerId = null;
 let activeAdvanceId = null;
@@ -92,21 +142,18 @@ function pick(arr) {
   return arr[randInt(0, arr.length - 1)];
 }
 
-function shuffle(arr) {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 function escapeHtml(str) {
   return String(str || "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function formatMidiName(midi, keyLabel = "") {
+  const pc = ((midi % 12) + 12) % 12;
+  const preferFlat = keyLabel.includes("♭") || keyLabel === "F Major" || keyLabel === "D minor" || keyLabel === "G minor" || keyLabel === "C minor";
+  return preferFlat ? PITCH_NAMES_FLAT[pc] : PITCH_NAMES_SHARP[pc];
 }
 
 export function cleanupArcadeTimers() {
@@ -151,7 +198,7 @@ export function generateNoteSpeedQuestion(levelMode = "All", prevSignature = "")
     const accSymbol = accidental === "#" ? "♯" : accidental === "b" ? "♭" : "";
     const displayName = `${base.letter}${accSymbol}${base.octave}`;
     const isLedger =
-      (clef === "treble" && (midi <= 60 || base.octave >= 5 && base.letter === "A")) ||
+      (clef === "treble" && (midi <= 60 || (base.octave >= 5 && base.letter === "A"))) ||
       (clef === "bass" && (midi <= 41 || midi >= 60));
 
     return {
@@ -189,140 +236,34 @@ export function generateNoteSpeedQuestion(levelMode = "All", prevSignature = "")
   };
 }
 
-const EAR_INTERVAL_TYPES = [
-  { name: "Minor 3rd", st: 3, clue: "Sad sigh / 'Greensleeves'" },
-  { name: "Major 3rd", st: 4, clue: "Bright skip / 'When the Saints'" },
-  { name: "Perfect 4th", st: 5, clue: "Fanfare / 'Here Comes the Bride'" },
-  { name: "Perfect 5th", st: 7, clue: "Heroic leap / 'Star Wars' or 'Twinkle'" },
-  { name: "Major 6th", st: 9, clue: "Warm stretch / 'My Bonnie Lies Over the Ocean'" },
-  { name: "Octave (P8)", st: 12, clue: "Same letter high! / 'Over the Rainbow'" },
-];
-
-const EAR_CHORD_TYPES = [
-  { name: "Major Triad", intervals: [0, 4, 7], clue: "Sunny, solid, settled sound" },
-  { name: "Minor Triad", intervals: [0, 3, 7], clue: "Darker, thoughtful, serious colour" },
-  { name: "Dominant 7th (V7)", intervals: [0, 4, 7, 10], clue: "Tense & bluesy — begs to pull back home!" },
-  { name: "Diminished 7th", intervals: [0, 3, 6, 9], clue: "Spooky, suspenseful mystery chord!" },
-];
-
-const EAR_PROGRESSIONS = [
-  {
-    name: "I – V – I",
-    clue: "Home → Strong Away tension → crisp Authentic resolution home.",
-    build: (r) => [
-      [r, r + 4, r + 7],
-      [r + 7, r + 11, r + 14],
-      [r, r + 4, r + 7],
-    ],
-  },
-  {
-    name: "I – IV – I",
-    clue: "Home → Soft 'Amen' lift → warm Plagal return home.",
-    build: (r) => [
-      [r, r + 4, r + 7],
-      [r + 5, r + 9, r + 12],
-      [r, r + 4, r + 7],
-    ],
-  },
-  {
-    name: "I – IV – V – I",
-    clue: "Classic 4-chord journey: Home → Subdominant → Dominant → Home!",
-    build: (r) => [
-      [r, r + 4, r + 7],
-      [r + 5, r + 9, r + 12],
-      [r + 7, r + 11, r + 14],
-      [r, r + 4, r + 7],
-    ],
-  },
-  {
-    name: "I – IV – V7 – I",
-    clue: "4 chords with extra crunchy Dominant 7th spice on chord #3!",
-    build: (r) => [
-      [r, r + 4, r + 7],
-      [r + 5, r + 9, r + 12],
-      [r - 5, r - 1, r + 2, r + 5],
-      [r, r + 4, r + 7],
-    ],
-  },
-];
-
-export function generateEarBattleSet(levelMode = "All", count = 8) {
-  const roots = [60, 62, 65, 67, 58, 64]; // C4, D4, F4, G4, Bb3, E4
-  const questions = [];
-
-  for (let i = 0; i < count; i++) {
-    const mod = i % 3;
-    const root = pick(roots);
-
-    if (mod === 0) {
-      // Chord quality question (Major/Minor/Dom7/Dim7)
-      const availableChords =
-        levelMode === "L3-L5" ? EAR_CHORD_TYPES.slice(0, 3) : EAR_CHORD_TYPES;
-      const target = pick(availableChords);
-      const midis = target.intervals.map((iv) => root + iv);
-      const options = availableChords.map((c) => c.name);
-      questions.push({
-        id: `ear_chord_${i}_${Date.now()}`,
-        kind: "Chord Colour",
-        prompt: "Listen to this chord (broken then blocked). Which chord quality do you hear?",
-        clue: target.clue,
-        options,
-        answerIndex: options.indexOf(target.name),
-        audioType: "chord",
-        audioPayload: midis,
-        explanation: `${target.name}: ${target.clue}.`,
-      });
-    } else if (mod === 1) {
-      // Interval question
-      const availableIntervals =
-        levelMode === "L3-L5"
-          ? EAR_INTERVAL_TYPES.filter((x) => x.st !== 9)
-          : EAR_INTERVAL_TYPES;
-      const target = pick(availableIntervals);
-      const distractors = shuffle(availableIntervals.filter((x) => x.name !== target.name)).slice(0, 3);
-      const choices = shuffle([target, ...distractors]);
-      questions.push({
-        id: `ear_int_${i}_${Date.now()}`,
-        kind: "Interval Ear",
-        prompt: "Hear the two notes (stepped then together). What interval is this?",
-        clue: `Song clue: ${target.clue}`,
-        options: choices.map((c) => c.name),
-        answerIndex: choices.findIndex((c) => c.name === target.name),
-        audioType: "interval",
-        audioPayload: [root, root + target.st],
-        explanation: `${target.name} (${target.st} semitones): ${target.clue}.`,
-      });
-    } else {
-      // Progression question (RCM L7 Ear Prep)
-      const target = pick(EAR_PROGRESSIONS);
-      const options = EAR_PROGRESSIONS.map((p) => p.name);
-      questions.push({
-        id: `ear_prog_${i}_${Date.now()}`,
-        kind: "L7 Chord Progression",
-        prompt: "Listen closely to the chord sequence. Which Roman numeral progression matches?",
-        clue: target.clue,
-        options,
-        answerIndex: options.indexOf(target.name),
-        audioType: "progression",
-        audioPayload: target.build(root),
-        explanation: `${target.name} — ${target.clue}`,
-      });
-    }
-  }
-
-  return shuffle(questions);
-}
-
-export function playEarBattlePrompt(question) {
+export function playEarBattlePrompt(question, playStyle = "melodic_then_harmonic") {
   if (!question) return;
   unlockAudio();
   if (question.audioType === "chord") {
     playChord(question.audioPayload, "broken_then_blocked");
   } else if (question.audioType === "interval") {
     const [m1, m2] = question.audioPayload;
-    playInterval(m1, m2, false);
+    playInterval(m1, m2, playStyle);
   } else if (question.audioType === "progression") {
     playProgression(question.audioPayload, 0.85);
+  }
+}
+
+export function playArcadeRoundAudio(session, overrideStyle = null) {
+  if (!session || session.finished) return;
+  const q = session.questions?.[session.roundIndex];
+  if (!q) return;
+  unlockAudio();
+
+  if (session.gameId === "ear_battle") {
+    playEarBattlePrompt(q);
+  } else if (session.gameId === "interval_ear_dojo") {
+    playEarBattlePrompt(q, overrideStyle || "melodic_then_harmonic");
+  } else if (session.gameId === "rhythm_clapback") {
+    playRhythmPattern(q.events, q.tempoBpm, q.countInBeats, q.beatUnit || 1);
+  } else if (session.gameId === "melody_playback") {
+    playChord(q.tonicChord, "blocked");
+    setTimeout(() => playMelody(q.notes, 92), 820);
   }
 }
 
@@ -338,13 +279,23 @@ export function playQuestionAudio(audioAction) {
   }
 }
 
-export function createArcadeSession(gameId, levelMode = "All", prevBestScore = 0) {
+export function createArcadeSession(
+  gameId,
+  levelMode = "All",
+  prevBestScore = 0,
+  extra = {}
+) {
   const meta = ARCADE_GAMES.find((g) => g.id === gameId) || ARCADE_GAMES[0];
+  const isEarGame = EAR_GAME_IDS.has(meta.id);
+  const earLevel = isEarGame ? normalizeEarLevel(levelMode) : levelMode;
+
   const base = {
     gameId: meta.id,
     title: meta.title,
     icon: meta.icon,
-    levelMode,
+    levelMode: isEarGame ? earLevel : levelMode,
+    earLevel,
+    directionMode: extra.directionMode || "mix",
     prevBestScore,
     score: 0,
     attempts: 0,
@@ -354,7 +305,12 @@ export function createArcadeSession(gameId, levelMode = "All", prevBestScore = 0
     maxHearts: meta.id === "puzzle_rush" ? 3 : null,
     timeLeft: meta.id === "puzzle_rush" ? 60 : meta.id === "note_speed_run" ? 45 : null,
     roundIndex: 0,
-    totalRounds: meta.id === "ear_battle" ? 8 : null,
+    totalRounds:
+      meta.id === "ear_battle" || meta.id === "interval_ear_dojo"
+        ? 8
+        : meta.id === "rhythm_clapback" || meta.id === "melody_playback"
+        ? 6
+        : null,
     finished: false,
     finishReason: "",
     lastFeedback: null,
@@ -362,6 +318,12 @@ export function createArcadeSession(gameId, levelMode = "All", prevBestScore = 0
     isNewBest: false,
     missedQuestions: [],
     showPianoLabels: levelMode === "L3-L5",
+    showClue: false,
+    tapCount: 0,
+    echoInput: [],
+    echoInputNames: [],
+    echoChecked: false,
+    echoOk: false,
   };
 
   if (meta.id === "puzzle_rush") {
@@ -371,7 +333,19 @@ export function createArcadeSession(gameId, levelMode = "All", prevBestScore = 0
   } else if (meta.id === "note_speed_run") {
     base.currentNote = generateNoteSpeedQuestion(levelMode);
   } else if (meta.id === "ear_battle") {
-    base.questions = generateEarBattleSet(levelMode, 8);
+    base.questions = generateEarBattleSet(earLevel, 8);
+    base.answered = false;
+    base.selectedIndex = null;
+  } else if (meta.id === "interval_ear_dojo") {
+    base.questions = generateIntervalDojoSet(earLevel, base.directionMode, 8);
+    base.answered = false;
+    base.selectedIndex = null;
+  } else if (meta.id === "rhythm_clapback") {
+    base.questions = generateRhythmClapbackSet(earLevel, 6);
+    base.answered = false;
+    base.selectedIndex = null;
+  } else if (meta.id === "melody_playback") {
+    base.questions = generateMelodyPlaybackSet(earLevel, 6);
     base.answered = false;
     base.selectedIndex = null;
   }
@@ -387,7 +361,8 @@ export function computeArcadeXp(session) {
   if (session.gameId === "note_speed_run") {
     return Math.min(85, 10 + session.score * 3 + (session.bestCombo >= 6 ? 10 : 0));
   }
-  const pct = session.totalRounds ? Math.round((session.score / session.totalRounds) * 100) : 0;
+  const rounds = session.totalRounds || 8;
+  const pct = rounds ? Math.round((session.score / rounds) * 100) : 0;
   return session.score * 6 + (pct >= 80 ? 20 : 5);
 }
 
@@ -404,10 +379,9 @@ export function finalizeArcadeSession(session, currentState, reason = "complete"
     workingState = addMistakeToVault(workingState, mq);
   }
 
-  const total =
-    session.gameId === "ear_battle"
-      ? session.totalRounds || 8
-      : Math.max(1, session.attempts);
+  const total = EAR_GAME_IDS.has(session.gameId)
+    ? session.totalRounds || 8
+    : Math.max(1, session.attempts);
   const pct = Math.round((session.score / total) * 100);
   const xpEarned = computeArcadeXp(session);
 
@@ -449,6 +423,46 @@ export function startArcadeTimers(session, { onExpire } = {}) {
   }, 1000);
 }
 
+function renderInlineEarLevelBar(session) {
+  if (!EAR_GAME_IDS.has(session.gameId)) return "";
+  const levels = [
+    { id: "L3-L5", label: "L3–L5" },
+    { id: "L6", label: "Level 6" },
+    { id: "L7", label: "Level 7" },
+  ];
+  const dirBar =
+    session.gameId === "interval_ear_dojo"
+      ? `
+        <div class="seg-row">
+          ${[
+            { id: "mix", label: "Up & Down" },
+            { id: "up", label: "↗ Above Only" },
+            { id: "down", label: "↘ Below Only" },
+          ]
+            .map(
+              (d) =>
+                `<button type="button" class="seg-pill ${session.directionMode === d.id ? "active" : ""}" style="min-height:32px; padding:4px 10px; font-size:0.78rem;" data-dojo-dir="${d.id}">${d.label}</button>`
+            )
+            .join("")}
+        </div>
+      `
+      : "";
+
+  return `
+    <div class="level-inline-row">
+      <div class="seg-row">
+        ${levels
+          .map(
+            (lvl) =>
+              `<button type="button" class="seg-pill ${session.earLevel === lvl.id ? "active" : ""}" style="min-height:32px; padding:4px 11px; font-size:0.78rem;" data-arcade-level="${lvl.id}">${lvl.label}</button>`
+          )
+          .join("")}
+      </div>
+      ${dirBar}
+    </div>
+  `;
+}
+
 function renderArcadeHud(session) {
   const heartsHtml =
     typeof session.hearts === "number"
@@ -466,7 +480,9 @@ function renderArcadeHud(session) {
     <div class="arcade-hud">
       <div class="arcade-hud-left">
         <button type="button" class="btn-chess-stone btn-sm" id="arcade-exit-btn">← Exit</button>
-        <div class="arcade-title-pill">${session.icon} ${escapeHtml(session.title)}</div>
+        <div class="arcade-title-pill">${session.icon} ${escapeHtml(session.title)}${
+          EAR_GAME_IDS.has(session.gameId) ? ` · ${escapeHtml(session.earLevel)}` : ""
+        }</div>
       </div>
       <div class="arcade-hud-stats">
         ${heartsHtml}
@@ -475,6 +491,7 @@ function renderArcadeHud(session) {
         ${timerHtml}
       </div>
     </div>
+    ${renderInlineEarLevelBar(session)}
   `;
 }
 
@@ -482,20 +499,21 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
   if (!containerEl || !session) return;
 
   if (session.finished) {
-    const scoreSubtitle =
-      session.gameId === "ear_battle"
-        ? `${session.score} / ${session.totalRounds} (${Math.round((session.score / (session.totalRounds || 8)) * 100)}%)`
-        : `${session.score} Correct${session.finishReason === "out_of_hearts" ? " · Out of Hearts!" : " · Time's Up!"}`;
+    const isEar = EAR_GAME_IDS.has(session.gameId);
+    const pct = isEar ? Math.round((session.score / (session.totalRounds || 8)) * 100) : 0;
+    const scoreSubtitle = isEar
+      ? `${session.score} / ${session.totalRounds} (${pct}%)`
+      : `${session.score} Correct${session.finishReason === "out_of_hearts" ? " · Out of Hearts!" : " · Time's Up!"}`;
     const recordText = session.isNewBest
       ? "🏆 NEW PERSONAL BEST!"
-      : `Best Record: ${Math.max(session.prevBestScore || 0, session.score)}`;
+      : `Best Record: ${isEar ? `${Math.max(session.prevBestScore || 0, pct)}%` : Math.max(session.prevBestScore || 0, session.score)}`;
 
     containerEl.innerHTML = `
       <div class="card" style="text-align:center; padding:32px 20px;">
-        <div style="font-size:3.2rem;">${session.isNewBest || session.score >= 8 ? "🏆" : "⚡"}</div>
+        <div style="font-size:3.2rem;">${session.isNewBest || pct >= 80 || session.score >= 8 ? "🏆" : "⚡"}</div>
         <h1 class="h1" style="margin:8px 0 4px;">${escapeHtml(session.title)} Complete!</h1>
         <div style="font-size:1.45rem; font-weight:900; color:var(--green-edge);">${scoreSubtitle}</div>
-        <div style="margin-top:6px; font-weight:800; color:var(--amber-dark);">${recordText}</div>
+        <div style="margin-top:6px; font-weight:800; color:var(--amber-edge);">${recordText}</div>
         <div class="muted" style="margin:8px 0 20px;">+${session.xpEarned} XP earned · Best streak: ${session.bestCombo} 🔥${
           session.missedQuestions?.length
             ? ` · ${session.missedQuestions.length} added to Mistake Vault`
@@ -624,57 +642,222 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
     return;
   }
 
-  // Ear Battle (L7 Prep)
+  if (session.gameId === "ear_battle" || session.gameId === "interval_ear_dojo") {
+    const q = session.questions[session.roundIndex];
+    const isDojo = session.gameId === "interval_ear_dojo";
+    containerEl.innerHTML = `
+      <div class="card">
+        ${renderArcadeHud(session)}
+        <div class="quiz-two-pane" style="margin-top:16px;">
+          <div class="quiz-board" style="text-align:center;">
+            <span class="pill pill-dark">${escapeHtml(session.earLevel)} · ${escapeHtml(q.kind)}</span>
+            <div class="h2" style="margin-top:4px;">${escapeHtml(q.prompt)}</div>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:12px 0;">
+              <button type="button" class="btn-chess-green" id="arcade-play-ear-btn">🔊 Play Sound</button>
+              ${
+                isDojo
+                  ? `
+                    <button type="button" class="btn-chess-stone btn-sm" id="arcade-play-melodic-btn">🎵 Broken</button>
+                    <button type="button" class="btn-chess-stone btn-sm" id="arcade-play-harmonic-btn">🎹 Together</button>
+                  `
+                  : ""
+              }
+            </div>
+            <div>
+              <button type="button" class="btn-chess-stone btn-sm" id="arcade-toggle-clue-btn">
+                ${session.showClue ? "Hide Song Clue" : "💡 Need a Song Clue?"}
+              </button>
+              ${
+                session.showClue
+                  ? `<div class="trick-note" style="margin-top:8px;">🎵 ${escapeHtml(q.clue)}</div>`
+                  : ""
+              }
+            </div>
+          </div>
+          <div class="quiz-coach">
+            <div class="quiz-options">
+              ${q.options
+                .map((opt, idx) => {
+                  let cls = "option-btn";
+                  if (session.answered) {
+                    if (idx === q.answerIndex) cls += " correct";
+                    else if (idx === session.selectedIndex) cls += " wrong";
+                  }
+                  return `
+                    <button type="button" class="${cls}" data-arcade-option="${idx}" ${
+                    session.answered ? "disabled" : ""
+                  }>
+                      <span>${String.fromCharCode(65 + idx)}.</span>
+                      <span>${escapeHtml(opt)}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+            ${
+              session.answered
+                ? `
+                  <div class="trick-note" style="margin-top:12px;">
+                    <strong>${session.selectedIndex === q.answerIndex ? "✓ Golden Ear!" : "Keep Listening:"}</strong>
+                    ${escapeHtml(q.explanation)}
+                  </div>
+                  <button type="button" class="btn-chess-green" id="arcade-next-round-btn" style="margin-top:12px; width:100%;">
+                    ${session.roundIndex + 1 < session.totalRounds ? "Next Round →" : "Finish & Collect XP →"}
+                  </button>
+                `
+                : `<div class="muted" style="font-size:0.86rem; margin-top:8px;">Listen carefully without peeking — reveal the song clue if stuck!</div>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (session.gameId === "rhythm_clapback") {
+    const q = session.questions[session.roundIndex];
+    containerEl.innerHTML = `
+      <div class="card">
+        ${renderArcadeHud(session)}
+        <div class="quiz-two-pane" style="margin-top:16px;">
+          <div class="quiz-board" style="text-align:center;">
+            <span class="pill pill-dark">${escapeHtml(session.earLevel)} · Time Signature ${escapeHtml(q.timeSig)}</span>
+            <div class="h2" style="margin-top:4px;">Listen to the count-in + rhythm, then pick the matching bar!</div>
+            <button type="button" class="btn-chess-green" id="arcade-play-rhythm-btn">🔊 Play Rhythm (+ Count-In)</button>
+            <div class="card-soft" style="width:100%;">
+              <div class="kicker" style="margin-bottom:8px;">Practice Clapping First</div>
+              <button type="button" class="clap-pad-btn" id="arcade-clap-pad-btn">
+                🥁 Tap-Along Pad (Taps: ${session.tapCount})
+              </button>
+            </div>
+          </div>
+          <div class="quiz-coach">
+            <div class="quiz-options">
+              ${q.choices
+                .map((choice, idx) => {
+                  let cls = "option-btn";
+                  if (session.answered) {
+                    if (idx === q.answerIndex) cls += " correct";
+                    else if (idx === session.selectedIndex) cls += " wrong";
+                  }
+                  return `
+                    <button type="button" class="${cls}" data-arcade-option="${idx}" ${
+                    session.answered ? "disabled" : ""
+                  }>
+                      <span>${String.fromCharCode(65 + idx)}.</span>
+                      <span class="rhythm-choice-visual">${escapeHtml(choice.visual)}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+            ${
+              session.answered
+                ? `
+                  <div class="trick-note" style="margin-top:12px;">
+                    <strong>${session.selectedIndex === q.answerIndex ? "✓ Steady Beat!" : "Count It Out:"}</strong>
+                    <code>${escapeHtml(q.counts)}</code> — ${escapeHtml(q.tip)}
+                  </div>
+                  <button type="button" class="btn-chess-green" id="arcade-next-round-btn" style="margin-top:12px; width:100%;">
+                    ${session.roundIndex + 1 < session.totalRounds ? "Next Rhythm →" : "Finish & Collect XP →"}
+                  </button>
+                `
+                : ""
+            }
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Melody Playback Lab
   const q = session.questions[session.roundIndex];
+  const slotsHtml = q.expectedMidis
+    .map((expMidi, idx) => {
+      const filled = idx < session.echoInput.length;
+      let slotCls = "playback-slot";
+      if (filled) slotCls += " is-filled";
+      if (session.echoChecked) {
+        slotCls += session.echoInput[idx] === expMidi ? " is-ok" : " is-bad";
+      }
+      const label = filled ? session.echoInputNames[idx] : idx === 0 ? `${q.names[0]}*` : `${idx + 1}`;
+      return `<div class="${slotCls}">${escapeHtml(label)}</div>`;
+    })
+    .join("");
+
   containerEl.innerHTML = `
     <div class="card">
       ${renderArcadeHud(session)}
-      <div class="quiz-two-pane" style="margin-top:16px;">
-        <div class="quiz-board" style="text-align:center;">
-          <div class="kicker">RCM LEVEL 7 EAR PREP · ${escapeHtml(q.kind.toUpperCase())}</div>
-          <div class="h2" style="margin-top:8px;">${escapeHtml(q.prompt)}</div>
-          <div style="margin:20px 0 12px;">
-            <button type="button" class="btn-chess-green" id="arcade-play-ear-btn">🔊 Play Sound</button>
-          </div>
-          <div class="muted" style="font-size:0.86rem;">💡 Clue: ${escapeHtml(q.clue)}</div>
+      <div class="quiz-board" style="margin-top:16px; text-align:center;">
+        <div style="display:flex; width:100%; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="pill pill-dark">${escapeHtml(session.earLevel)} · ${escapeHtml(q.keyLabel)}</span>
+          <span class="pill pill-planned">${q.expectedMidis.length}-Note Melody · Gold Key = Start Note (${escapeHtml(q.names[0])})</span>
         </div>
-        <div class="quiz-coach">
-          <div class="quiz-options">
-            ${q.options
-              .map((opt, idx) => {
-                let cls = "option-btn";
-                if (session.answered) {
-                  if (idx === q.answerIndex) cls += " correct";
-                  else if (idx === session.selectedIndex) cls += " wrong";
-                }
-                return `
-                  <button type="button" class="${cls}" data-arcade-option="${idx}" ${
-                  session.answered ? "disabled" : ""
-                }>
-                    <span>${String.fromCharCode(65 + idx)}.</span>
-                    <span>${escapeHtml(opt)}</span>
-                  </button>
-                `;
-              })
-              .join("")}
-          </div>
-          ${
-            session.answered
-              ? `
-                <div class="trick-note" style="margin-top:12px;">
-                  <strong>${session.selectedIndex === q.answerIndex ? "✓ Golden Ear!" : "Keep Listening:"}</strong>
-                  ${escapeHtml(q.explanation)}
-                </div>
-                <button type="button" class="btn-chess-green" id="arcade-next-round-btn" style="margin-top:12px; width:100%;">
-                  ${session.roundIndex + 1 < session.totalRounds ? "Next Round →" : "Finish Ear Battle →"}
-                </button>
-              `
-              : `<div class="muted" style="font-size:0.86rem; margin-top:8px;">Press <strong>🔊 Play Sound</strong> as many times as you like!</div>`
-          }
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin:8px 0;">
+          <button type="button" class="btn-chess-green" id="arcade-play-melody-btn">🔊 Play Tonic + Melody</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="arcade-play-tonic-btn">🎹 Tonic Chord</button>
         </div>
+        <div class="playback-slots">${slotsHtml}</div>
+        ${
+          !session.echoChecked
+            ? `<div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button type="button" class="btn-chess-stone btn-sm" id="arcade-echo-undo-btn" ${session.echoInput.length === 0 ? "disabled" : ""}>⌫ Undo</button>
+                <button type="button" class="btn-chess-stone btn-sm" id="arcade-echo-clear-btn" ${session.echoInput.length === 0 ? "disabled" : ""}>↺ Clear</button>
+                <button type="button" class="btn-chess-stone btn-sm" id="arcade-echo-reveal-btn">👀 Reveal Answer</button>
+              </div>`
+            : `<div class="trick-note" style="width:100%; max-width:560px;">
+                <strong>${session.echoOk ? "✓ Spot-On Playback!" : "Answer Notes:"}</strong>
+                ${escapeHtml(q.names.join(" – "))} · ${escapeHtml(q.hint)}
+              </div>
+              <button type="button" class="btn-chess-green" id="arcade-next-round-btn">
+                ${session.roundIndex + 1 < session.totalRounds ? "Next Melody →" : "Finish & Collect XP →"}
+              </button>`
+        }
       </div>
+      <div id="arcade-playback-piano" style="margin-top:14px;"></div>
     </div>
   `;
+
+  const pbPianoEl = document.getElementById("arcade-playback-piano");
+  if (pbPianoEl) {
+    renderInteractivePiano(pbPianoEl, {
+      startMidi: 55,
+      endMidi: 79,
+      highlightMidis: [q.startMidi],
+      showLabels: true,
+      onKeyPress: (pressedMidi) => {
+        unlockAudio();
+        playNote(pressedMidi, 0.5, 0, 0.28);
+        if (session.finished || session.echoChecked) return;
+        const slotIdx = session.echoInput.length;
+        const label =
+          pressedMidi === q.expectedMidis[slotIdx]
+            ? q.names[slotIdx]
+            : formatMidiName(pressedMidi, q.keyLabel);
+        session.echoInput.push(pressedMidi);
+        session.echoInputNames.push(label);
+
+        if (session.echoInput.length >= q.expectedMidis.length) {
+          session.echoChecked = true;
+          session.answered = true;
+          session.attempts += 1;
+          const ok = session.echoInput.every((m, i) => m === q.expectedMidis[i]);
+          session.echoOk = ok;
+          if (ok) {
+            session.score += 1;
+            session.streak += 1;
+            session.bestCombo = Math.max(session.bestCombo, session.streak);
+            setTimeout(() => playChime("correct"), 220);
+          } else {
+            session.streak = 0;
+            setTimeout(() => playChime("wrong"), 220);
+          }
+        }
+        renderArcadeGame(containerEl, session, callbacks);
+      },
+    });
+  }
 }
 
 export function handleArcadeGameClick(target, containerEl, session, callbacks = {}) {
@@ -692,6 +875,20 @@ export function handleArcadeGameClick(target, containerEl, session, callbacks = 
     return true;
   }
 
+  const levelBtn = target.closest("[data-arcade-level]");
+  if (levelBtn && EAR_GAME_IDS.has(session.gameId)) {
+    const newLevel = levelBtn.dataset.arcadeLevel;
+    callbacks.onSwitchLevel?.(session.gameId, newLevel);
+    return true;
+  }
+
+  const dirBtn = target.closest("[data-dojo-dir]");
+  if (dirBtn && session.gameId === "interval_ear_dojo") {
+    const newDir = dirBtn.dataset.dojoDir;
+    callbacks.onSwitchDirection?.(newDir);
+    return true;
+  }
+
   if (target.id === "arcade-toggle-labels-btn" && session.gameId === "note_speed_run") {
     session.showPianoLabels = !session.showPianoLabels;
     renderArcadeGame(containerEl, session, callbacks);
@@ -703,18 +900,94 @@ export function handleArcadeGameClick(target, containerEl, session, callbacks = 
     return true;
   }
 
-  if (target.id === "arcade-play-ear-btn" && session.gameId === "ear_battle") {
-    playEarBattlePrompt(session.questions[session.roundIndex]);
+  if (target.id === "arcade-play-ear-btn") {
+    playArcadeRoundAudio(session);
     return true;
   }
 
-  if (target.id === "arcade-next-round-btn" && session.gameId === "ear_battle") {
+  if (target.id === "arcade-play-melodic-btn" && session.gameId === "interval_ear_dojo") {
+    playArcadeRoundAudio(session, "melodic");
+    return true;
+  }
+
+  if (target.id === "arcade-play-harmonic-btn" && session.gameId === "interval_ear_dojo") {
+    playArcadeRoundAudio(session, "harmonic");
+    return true;
+  }
+
+  if (target.id === "arcade-toggle-clue-btn") {
+    session.showClue = !session.showClue;
+    renderArcadeGame(containerEl, session, callbacks);
+    return true;
+  }
+
+  if (target.id === "arcade-play-rhythm-btn" && session.gameId === "rhythm_clapback") {
+    playArcadeRoundAudio(session);
+    return true;
+  }
+
+  if (target.id === "arcade-clap-pad-btn" && session.gameId === "rhythm_clapback") {
+    unlockAudio();
+    playWoodblock(true, 0);
+    session.tapCount += 1;
+    renderArcadeGame(containerEl, session, callbacks);
+    return true;
+  }
+
+  if (target.id === "arcade-play-melody-btn" && session.gameId === "melody_playback") {
+    playArcadeRoundAudio(session);
+    return true;
+  }
+
+  if (target.id === "arcade-play-tonic-btn" && session.gameId === "melody_playback") {
+    const q = session.questions[session.roundIndex];
+    if (q) playChord(q.tonicChord, "blocked");
+    return true;
+  }
+
+  if (target.id === "arcade-echo-undo-btn" && session.gameId === "melody_playback") {
+    if (!session.echoChecked && session.echoInput.length > 0) {
+      session.echoInput.pop();
+      session.echoInputNames.pop();
+      renderArcadeGame(containerEl, session, callbacks);
+    }
+    return true;
+  }
+
+  if (target.id === "arcade-echo-clear-btn" && session.gameId === "melody_playback") {
+    if (!session.echoChecked) {
+      session.echoInput = [];
+      session.echoInputNames = [];
+      renderArcadeGame(containerEl, session, callbacks);
+    }
+    return true;
+  }
+
+  if (target.id === "arcade-echo-reveal-btn" && session.gameId === "melody_playback") {
+    const q = session.questions[session.roundIndex];
+    session.echoChecked = true;
+    session.answered = true;
+    session.echoOk = false;
+    session.attempts += 1;
+    session.streak = 0;
+    renderArcadeGame(containerEl, session, callbacks);
+    if (q) playMelody(q.notes, 92);
+    return true;
+  }
+
+  if (target.id === "arcade-next-round-btn" && EAR_GAME_IDS.has(session.gameId)) {
     if (session.roundIndex + 1 < session.totalRounds) {
       session.roundIndex += 1;
       session.answered = false;
       session.selectedIndex = null;
+      session.showClue = false;
+      session.tapCount = 0;
+      session.echoInput = [];
+      session.echoInputNames = [];
+      session.echoChecked = false;
+      session.echoOk = false;
       renderArcadeGame(containerEl, session, callbacks);
-      playEarBattlePrompt(session.questions[session.roundIndex]);
+      playArcadeRoundAudio(session);
     } else {
       callbacks.onComplete?.();
     }
@@ -769,7 +1042,11 @@ export function handleArcadeGameClick(target, containerEl, session, callbacks = 
     return true;
   }
 
-  if (session.gameId === "ear_battle") {
+  if (
+    session.gameId === "ear_battle" ||
+    session.gameId === "interval_ear_dojo" ||
+    session.gameId === "rhythm_clapback"
+  ) {
     const q = session.questions[session.roundIndex];
     const ok = idx === q.answerIndex;
     if (ok) {

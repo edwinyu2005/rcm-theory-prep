@@ -811,21 +811,22 @@ function genEchoPianoQuestion(levelMode) {
 }
 
 export function generateQuestion(gameId, levelMode = "All") {
+  const mode = levelMode === "L7" ? "L6" : levelMode;
   switch (gameId) {
     case "key_sprint":
-      return genKeySignatureQuestion(levelMode);
+      return genKeySignatureQuestion(mode);
     case "interval_ninja":
-      return genIntervalQuestion(levelMode);
+      return genIntervalQuestion(mode);
     case "chord_cadence":
-      return genChordCadenceQuestion(levelMode);
+      return genChordCadenceQuestion(mode);
     case "rhythm_blaster":
-      return genRhythmQuestion(levelMode);
+      return genRhythmQuestion(mode);
     case "terms_history":
-      return genTermsHistoryQuestion(levelMode);
+      return genTermsHistoryQuestion(mode);
     case "echo_piano":
-      return genEchoPianoQuestion(levelMode);
+      return genEchoPianoQuestion(mode);
     default:
-      return genKeySignatureQuestion(levelMode);
+      return genKeySignatureQuestion(mode);
   }
 }
 

@@ -165,6 +165,54 @@ export function playMelody(notesArray, tempoBpm = 100) {
   });
 }
 
+export function playWoodblock(accent = false, delaySec = 0) {
+  if (muted) return;
+  const ctx = unlockAudio();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delaySec;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(accent ? 880 : 660, now);
+  osc.frequency.exponentialRampToValueAtTime(accent ? 440 : 330, now + 0.065);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(accent ? 0.26 : 0.18, now + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.08);
+}
+
+export function playRhythmPattern(
+  events,
+  tempoBpm = 92,
+  countInBeats = 0,
+  beatUnit = 1
+) {
+  if (muted || !Array.isArray(events)) return;
+  unlockAudio();
+  const secPerBeat = 60 / tempoBpm;
+  let elapsed = 0;
+
+  for (let b = 0; b < countInBeats; b++) {
+    playWoodblock(b === 0, elapsed);
+    elapsed += beatUnit * secPerBeat;
+  }
+
+  events.forEach((ev) => {
+    const beats = ev.beats || 1;
+    const dur = beats * secPerBeat;
+    if (!ev.rest) {
+      playNote(72, Math.max(0.14, dur * 0.72), elapsed, 0.28);
+    }
+    elapsed += dur;
+  });
+}
+
 export function playChime(type = "correct") {
   if (muted) return;
   unlockAudio();

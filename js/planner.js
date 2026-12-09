@@ -213,8 +213,11 @@ export function evaluateBadges(state) {
   if ((arcadeStats.puzzle_rush?.bestScore || 0) >= 10 || (arcadeStats.note_speed_run?.bestScore || 0) >= 12) {
     earned.add("rush_legend");
   }
-  if ((arcadeStats.ear_battle?.bestPct || 0) >= 80) {
+  if ((arcadeStats.ear_battle?.bestPct || 0) >= 80 || (arcadeStats.interval_ear_dojo?.bestPct || 0) >= 80) {
     earned.add("golden_ears");
+  }
+  if ((arcadeStats.rhythm_clapback?.bestPct || 0) >= 80 || (arcadeStats.melody_playback?.bestPct || 0) >= 80) {
+    earned.add("rhythm_pro");
   }
 
   const newlyUnlocked = BADGE_DEFS.filter(
