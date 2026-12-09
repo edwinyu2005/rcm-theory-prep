@@ -9,6 +9,12 @@ import {
   renderScaleStepper,
   handleScaleStepperClick,
 } from "./labScaleStepper.js";
+import {
+  createSoundtrackSession,
+  renderSoundtrack,
+  handleSoundtrackClick,
+  clearSoundtrackTimers,
+} from "./labSoundtrack.js";
 
 export const LAB_MODULES = [
   {
@@ -59,6 +65,9 @@ export function createLabSession(labId) {
   }
   if (labId === "scale_stepper") {
     return createScaleStepperSession();
+  }
+  if (labId === "soundtrack_builder") {
+    return createSoundtrackSession();
   }
   const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
   return {
@@ -123,6 +132,10 @@ export function renderLabView(containerEl, activeLabSession, state) {
     renderScaleStepper(containerEl, activeLabSession);
     return;
   }
+  if (activeLabSession.labId === "soundtrack_builder") {
+    renderSoundtrack(containerEl, activeLabSession);
+    return;
+  }
 
   containerEl.innerHTML = `
     <div class="card" style="text-align:center; padding:32px 20px;">
@@ -137,6 +150,7 @@ export function renderLabView(containerEl, activeLabSession, state) {
 export function handleLabClick(target, containerEl, session, state, callbacks = {}) {
   if (!target || !session) return false;
   if (target.id === "lab-exit-btn") {
+    clearSoundtrackTimers();
     callbacks.onExit?.();
     return true;
   }
@@ -145,6 +159,9 @@ export function handleLabClick(target, containerEl, session, state, callbacks = 
   }
   if (session.labId === "scale_stepper") {
     return handleScaleStepperClick(target, containerEl, session, state, callbacks);
+  }
+  if (session.labId === "soundtrack_builder") {
+    return handleSoundtrackClick(target, containerEl, session, state, callbacks);
   }
   return false;
 }

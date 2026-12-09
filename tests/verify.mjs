@@ -30,6 +30,11 @@ import { LAB_MODULES } from "../js/musicLab.js";
 import { RHYTHM_DOCTOR_PUZZLES, createRhythmDoctorSession } from "../js/labRhythmDoctor.js";
 import { SCALE_MISSIONS, createScaleStepperSession } from "../js/labScaleStepper.js";
 import {
+  MOVIE_MISSIONS,
+  detectEndingCadence,
+  createSoundtrackSession,
+} from "../js/labSoundtrack.js";
+import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
   generateEarBattleSet,
@@ -77,6 +82,7 @@ async function testSyntax() {
     "js/dailyTactics.js",
     "js/labRhythmDoctor.js",
     "js/labScaleStepper.js",
+    "js/labSoundtrack.js",
     "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -608,7 +614,16 @@ async function testDailyTacticsAndElo() {
   const scSess = createScaleStepperSession();
   assert.equal(scSess.missions.length, SCALE_MISSIONS.length);
 
-  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor & Scale Stepper passed");
+  // Movie Soundtrack Builder missions & cadence detection
+  assert.equal(MOVIE_MISSIONS.length, 5);
+  assert.ok(detectEndingCadence(["I", "IV", "V7", "I"]).includes("Authentic"));
+  assert.ok(detectEndingCadence(["I", "V7", "vi", "IV"]).includes("Custom"));
+  assert.ok(detectEndingCadence(["I", "IV", "V7", "vi"]).includes("Deceptive"));
+  assert.ok(MOVIE_MISSIONS[0].check(["I", "IV", "V7", "I"]));
+  const stSess = createSoundtrackSession();
+  assert.equal(stSess.slots.length, 4);
+
+  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor, Scale Stepper & Soundtrack passed");
 }
 
 async function main() {
