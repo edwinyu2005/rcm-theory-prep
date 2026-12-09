@@ -826,6 +826,10 @@ button, input, select {
   .quiz-two-pane {
     grid-template-columns: 1.15fr 0.85fr;
   }
+
+  .quiz-two-pane--wheel {
+    grid-template-columns: 1.35fr 0.85fr;
+  }
 }
 
 .quiz-board {
@@ -1251,11 +1255,19 @@ button, input, select {
   gap: 8px;
 }
 
+.wheel-stage {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+}
+
 .wheel-svg {
   width: 100%;
-  max-width: 350px;
+  max-width: 540px;
+  aspect-ratio: 1 / 1;
   height: auto;
   display: block;
+  margin: 0 auto;
 }
 
 .wheel-wedge {

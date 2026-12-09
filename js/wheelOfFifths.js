@@ -210,11 +210,11 @@ function ringSectorPath(cx, cy, rInner, rOuter, startDeg, endDeg) {
 }
 
 export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = [] } = {}) {
-  const cx = 170;
-  const cy = 170;
-  const rRim = 148;
-  const rMid = 104;
-  const rInner = 62;
+  const cx = 260;
+  const cy = 260;
+  const rRim = 224;
+  const rMid = 156;
+  const rInner = 92;
   const foundSet = new Set(foundIdxs);
   const isChallenge = mode === "challenge";
 
@@ -246,20 +246,20 @@ export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = []
     const innerPath = ringSectorPath(cx, cy, rInner, rMid, startDeg, endDeg);
     const outerPos = polarToXY(cx, cy, (rMid + rRim) / 2, centerDeg);
     const innerPos = polarToXY(cx, cy, (rInner + rMid) / 2, centerDeg);
-    const rimPos = polarToXY(cx, cy, rRim + 13, centerDeg);
+    const rimPos = polarToXY(cx, cy, rRim + 18, centerDeg);
 
     const outerTextColor = isSel || isFound ? "#ffffff" : "#262421";
     const innerTextColor = isSel || isFound ? "#14532d" : "#475569";
 
     wedgesSvg += `
       <g class="wheel-wedge ${isSel ? "is-selected" : ""}" data-wheel-slice="${i}" role="button" tabindex="0" aria-label="${slice.major} / ${slice.minor}">
-        <path d="${outerPath}" fill="${outerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "2.6" : "1.5"}"/>
-        <path d="${innerPath}" fill="${innerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "2.2" : "1.3"}"/>
-        <text x="${outerPos.x}" y="${outerPos.y + 4}" text-anchor="middle" font-size="${slice.shortMajor.length > 3 ? "10.5" : "13"}" font-weight="900" fill="${outerTextColor}">${slice.shortMajor}</text>
-        <text x="${innerPos.x}" y="${innerPos.y + 3.5}" text-anchor="middle" font-size="${slice.shortMinor.length > 4 ? "8" : "9.8"}" font-weight="800" fill="${innerTextColor}">${slice.shortMinor}</text>
+        <path d="${outerPath}" fill="${outerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "3.2" : "1.8"}"/>
+        <path d="${innerPath}" fill="${innerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "2.8" : "1.6"}"/>
+        <text x="${outerPos.x}" y="${outerPos.y + 7}" text-anchor="middle" font-size="${slice.shortMajor.length > 3 ? "15.5" : "21"}" font-weight="900" fill="${outerTextColor}">${slice.shortMajor}</text>
+        <text x="${innerPos.x}" y="${innerPos.y + 5}" text-anchor="middle" font-size="${slice.shortMinor.length > 4 ? "11.5" : "15"}" font-weight="800" fill="${innerTextColor}">${slice.shortMinor}</text>
         ${
           !isChallenge
-            ? `<text x="${rimPos.x}" y="${rimPos.y + 3.5}" text-anchor="middle" font-size="9.5" font-weight="900" fill="#475569">${slice.rimLabel}</text>`
+            ? `<text x="${rimPos.x}" y="${rimPos.y + 5}" text-anchor="middle" font-size="14" font-weight="900" fill="#475569">${slice.rimLabel}</text>`
             : ""
         }
       </g>
@@ -272,13 +272,13 @@ export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = []
   const hubSub = isChallenge ? `${foundSet.size}/5 Found` : activeSlice.shortMinor;
 
   return `
-    <svg class="wheel-svg" viewBox="0 0 340 340" role="img" aria-label="Interactive Wheel of Fifths">
-      <circle cx="${cx}" cy="${cy}" r="167" fill="#ffffff" stroke="#dddad3" stroke-width="2"/>
+    <svg class="wheel-svg" width="520" height="520" viewBox="0 0 520 520" role="img" aria-label="Interactive Wheel of Fifths">
+      <circle cx="${cx}" cy="${cy}" r="254" fill="#ffffff" stroke="#dddad3" stroke-width="2.5"/>
       ${wedgesSvg}
-      <circle cx="${cx}" cy="${cy}" r="${rInner - 2}" fill="#262421" stroke="#5d8a32" stroke-width="3"/>
-      <text x="${cx}" y="${cy - 16}" text-anchor="middle" font-size="11" font-weight="800" fill="#a3e635">${hubTop}</text>
-      <text x="${cx}" y="${cy + 6}" text-anchor="middle" font-size="18" font-weight="900" fill="#ffffff">${hubMain}</text>
-      <text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#c3c2bf">${hubSub}</text>
+      <circle cx="${cx}" cy="${cy}" r="${rInner - 3}" fill="#262421" stroke="#5d8a32" stroke-width="4"/>
+      <text x="${cx}" y="${cy - 24}" text-anchor="middle" font-size="17" font-weight="800" fill="#a3e635">${hubTop}</text>
+      <text x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="${hubMain.length > 3 ? "21" : "28"}" font-weight="900" fill="#ffffff">${hubMain}</text>
+      <text x="${cx}" y="${cy + 36}" text-anchor="middle" font-size="${hubSub.length > 6 ? "14" : "17"}" font-weight="800" fill="#c3c2bf">${hubSub}</text>
     </svg>
   `.trim();
 }
