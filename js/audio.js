@@ -112,6 +112,13 @@ export function playChord(midis, mode = "broken_then_blocked") {
     return;
   }
 
+  if (mode === "broken") {
+    midis.forEach((m, idx) => {
+      playNote(m, 0.85, idx * 0.2, 0.24);
+    });
+    return;
+  }
+
   let delay = 0;
   midis.forEach((m) => {
     playNote(m, 0.7, delay, 0.22);

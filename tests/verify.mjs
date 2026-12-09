@@ -36,7 +36,11 @@ import {
   addMistakeToVault,
   removeMistakeFromVault,
 } from "../js/quizzes.js";
-import { renderKeySignatureSVG, renderNotesSVG } from "../js/notation.js";
+import {
+  renderKeySignatureSVG,
+  renderNotesSVG,
+  renderKeySigAndNotesSVG,
+} from "../js/notation.js";
 import { createAppServer } from "../server.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -139,19 +143,37 @@ function testBatch1Lessons() {
 
 function testWheelOfFifths() {
   assert.equal(WHEEL_SLICES.length, 12, "Expected 12 Wheel of Fifths slices");
-  const svg = renderWheelSVG({ selectedIdx: 3, mode: "clock", foundIdxs: [] });
+  const svg = renderWheelSVG({ selectedIdx: 3, selectedRing: "minor", mode: "clock", foundKeys: [] });
   assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"));
   for (let i = 0; i < 12; i++) {
     assert.ok(svg.includes(`data-wheel-slice="${i}"`), `Missing slice ${i}`);
   }
+  assert.ok(svg.includes('data-wheel-ring="major"'), "Expected clickable major ring");
+  assert.ok(svg.includes('data-wheel-ring="minor"'), "Expected clickable minor ring");
 
-  // Verify 6 sharps & 6 flats render cleanly
+  for (const s of WHEEL_SLICES) {
+    assert.equal(s.majorTonic.treble.length, 4, `${s.major} treble tonic should have 4 notes`);
+    assert.equal(s.majorTonic.bass.length, 4, `${s.major} bass tonic should have 4 notes`);
+    assert.equal(s.minorTonic.treble.length, 4, `${s.minor} treble tonic should have 4 notes`);
+    assert.equal(s.minorTonic.bass.length, 4, `${s.minor} bass tonic should have 4 notes`);
+  }
+
+  // Verify 6 sharps & 6 flats + key sig + 4 notes SVG render cleanly
   assert.ok(renderKeySignatureSVG({ clef: "treble", sharps: 6 }).includes("<svg"));
   assert.ok(renderKeySignatureSVG({ clef: "bass", flats: 6 }).includes("<svg"));
+  const combinedSvg = renderKeySigAndNotesSVG({
+    clef: "treble",
+    sharps: 3,
+    notes: WHEEL_SLICES[3].minorTonic.treble,
+  });
+  assert.ok(combinedSvg.startsWith("<svg") && combinedSvg.includes('data-staff-note="0"') && combinedSvg.includes('data-staff-note="3"'));
 
   const wof = getLessonForWeek("wheel_of_fifths");
   assert.ok(wof && wof.steps.length === 6);
-  assert.ok(wof.steps.some((s) => s.type === "wheel_lab" && s.mode === "challenge"));
+  const challengeStep = wof.steps.find((s) => s.type === "wheel_lab" && s.mode === "challenge");
+  assert.ok(challengeStep);
+  assert.ok(challengeStep.challenges.some((c) => c.targetRing === "major"));
+  assert.ok(challengeStep.challenges.some((c) => c.targetRing === "minor"));
   const diag = wof.steps.find((s) => s.type === "diagnostic");
   assert.ok(diag && diag.questions.length === 6);
   for (const q of diag.questions) {

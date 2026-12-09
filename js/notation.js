@@ -189,6 +189,73 @@ export function renderKeySignatureSVG({ clef = "treble", sharps = 0, flats = 0 }
   `.trim();
 }
 
+export function renderKeySigAndNotesSVG({
+  clef = "treble",
+  sharps = 0,
+  flats = 0,
+  notes = [],
+  accentColor = "#81b64c",
+} = {}) {
+  const accCount = Math.min(6, Math.max(sharps, flats));
+  const startX = 72;
+  const accSpacing = 14;
+  const noteStartX = Math.max(106, 76 + accCount * accSpacing + 26);
+  const noteSpacing = 48;
+  const width = Math.max(320, noteStartX + notes.length * noteSpacing + 18);
+  const height = 152;
+
+  let accSvg = "";
+  if (sharps > 0) {
+    const steps = clef === "bass" ? BASS_SHARP_STEPS : TREBLE_SHARP_STEPS;
+    for (let i = 0; i < Math.min(sharps, steps.length); i++) {
+      const y = stepToY(steps[i], clef);
+      accSvg += drawAccidental("#", startX + i * accSpacing, y);
+    }
+  } else if (flats > 0) {
+    const steps = clef === "bass" ? BASS_FLAT_STEPS : TREBLE_FLAT_STEPS;
+    for (let i = 0; i < Math.min(flats, steps.length); i++) {
+      const y = stepToY(steps[i], clef);
+      accSvg += drawAccidental("b", startX + i * accSpacing, y);
+    }
+  }
+
+  const dividerX = noteStartX - 24;
+  const dividerSvg = `<line x1="${dividerX}" y1="${STAFF_TOP_Y}" x2="${dividerX}" y2="${STAFF_BOTTOM_Y}" stroke="#cbd5e1" stroke-width="1.4" stroke-dasharray="4 4"/>`;
+
+  let notesSvg = "";
+  notes.forEach((n, idx) => {
+    const step = noteToDiatonicStep(n.letter, n.octave);
+    const y = stepToY(step, clef);
+    const nx = noteStartX + idx * noteSpacing;
+    const diff = step - getBottomLineStep(clef);
+    const stemSvg =
+      diff >= 4
+        ? `<line x1="${nx - 6.7}" y1="${y + 1}" x2="${nx - 6.7}" y2="${y + 32}" stroke="#0f172a" stroke-width="2.1"/>`
+        : `<line x1="${nx + 6.7}" y1="${y - 1}" x2="${nx + 6.7}" y2="${y - 32}" stroke="#0f172a" stroke-width="2.1"/>`;
+    const label = n.label || n.letter;
+
+    notesSvg += `
+      <g class="staff-note-group" data-staff-note="${idx}">
+        ${drawLedgerLinesForStep(step, clef, nx)}
+        <ellipse cx="${nx}" cy="${y}" rx="7.8" ry="5.6" fill="#0f172a" transform="rotate(-14 ${nx} ${y})"/>
+        ${stemSvg}
+        <text x="${nx}" y="138" text-anchor="middle" font-size="13" font-weight="900" fill="#334155">${label}</text>
+      </g>
+    `;
+  });
+
+  return `
+    <svg class="staff-svg staff-svg--wide" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="--note-accent:${accentColor}" role="img" aria-label="Key signature and 4 tonic notes">
+      <rect x="0" y="0" width="${width}" height="${height}" rx="12" fill="#ffffff"/>
+      ${drawStaffLines(width)}
+      ${drawClef(clef, 20)}
+      ${accSvg}
+      ${dividerSvg}
+      ${notesSvg}
+    </svg>
+  `.trim();
+}
+
 export function renderNotesSVG({ clef = "treble", notes = [], harmonic = true } = {}) {
   const width = harmonic ? 240 : Math.max(240, 100 + notes.length * 52);
   const height = 132;

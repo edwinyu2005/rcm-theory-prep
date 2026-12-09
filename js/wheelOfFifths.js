@@ -1,3 +1,5 @@
+const n = (letter, octave, label = letter) => ({ letter, octave, label });
+
 export const WHEEL_SLICES = [
   {
     idx: 0,
@@ -9,11 +11,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 0,
     rimLabel: "0",
+    accidentalLetters: [],
     accidentalsText: "Zero sharps, zero flats (all white keys!)",
     side: "top",
     majorMidis: [60, 64, 67, 72],
     minorMidis: [57, 60, 64, 69],
+    majorTonic: {
+      treble: [n("C", 4), n("E", 4), n("G", 4), n("C", 5)],
+      bass: [n("C", 3), n("E", 3), n("G", 3), n("C", 4)],
+    },
+    minorTonic: {
+      treble: [n("A", 4), n("C", 5), n("E", 5), n("A", 5)],
+      bass: [n("A", 2), n("C", 3), n("E", 3), n("A", 3)],
+    },
     storyTip: "12 o'clock is Home Base! C Major & A minor need zero sharps and zero flats.",
+    minorStoryTip: "A minor is C Major's Relative Minor twin! Broken tonic arpeggio: A – C – E – A (all white keys!).",
   },
   {
     idx: 1,
@@ -25,11 +37,21 @@ export const WHEEL_SLICES = [
     sharps: 1,
     flats: 0,
     rimLabel: "1♯",
+    accidentalLetters: ["F"],
     accidentalsText: "1 sharp: F♯",
     side: "sharp",
     majorMidis: [67, 71, 74, 79],
     minorMidis: [64, 67, 71, 76],
+    majorTonic: {
+      treble: [n("G", 4), n("B", 4), n("D", 5), n("G", 5)],
+      bass: [n("G", 2), n("B", 2), n("D", 3), n("G", 3)],
+    },
+    minorTonic: {
+      treble: [n("E", 4), n("G", 4), n("B", 4), n("E", 5)],
+      bass: [n("E", 2), n("G", 2), n("B", 2), n("E", 3)],
+    },
     storyTip: "Jump 1 step clockwise (a Perfect 5th up from C → G) and add your first sharp: Father (F♯)!",
+    minorStoryTip: "E minor shares G Major's 1 sharp (F♯). Its broken tonic arpeggio is E – G – B – E!",
   },
   {
     idx: 2,
@@ -41,11 +63,21 @@ export const WHEEL_SLICES = [
     sharps: 2,
     flats: 0,
     rimLabel: "2♯",
+    accidentalLetters: ["F", "C"],
     accidentalsText: "2 sharps: F♯, C♯",
     side: "sharp",
     majorMidis: [62, 66, 69, 74],
     minorMidis: [59, 62, 66, 71],
-    storyTip: "Up a 5th from G → D! Keep F♯ and add Charles (C♯).",
+    majorTonic: {
+      treble: [n("D", 4), n("F", 4, "F♯"), n("A", 4), n("D", 5)],
+      bass: [n("D", 3), n("F", 3, "F♯"), n("A", 3), n("D", 4)],
+    },
+    minorTonic: {
+      treble: [n("B", 3), n("D", 4), n("F", 4, "F♯"), n("B", 4)],
+      bass: [n("B", 2), n("D", 3), n("F", 3, "F♯"), n("B", 3)],
+    },
+    storyTip: "Up a 5th from G → D! Keep F♯ and add Charles (C♯). Look how F♯ sits right inside D–F♯–A–D!",
+    minorStoryTip: "B minor uses 2 sharps (F♯, C♯). Notice how the F♯ in the key signature lifts the 5th of B–D–F♯–B!",
   },
   {
     idx: 3,
@@ -57,11 +89,21 @@ export const WHEEL_SLICES = [
     sharps: 3,
     flats: 0,
     rimLabel: "3♯",
+    accidentalLetters: ["F", "C", "G"],
     accidentalsText: "3 sharps: F♯, C♯, G♯",
     side: "sharp",
     majorMidis: [69, 73, 76, 81],
     minorMidis: [66, 69, 73, 78],
-    storyTip: "3 o'clock = 3 sharps! Father (F♯), Charles (C♯), Goes (G♯).",
+    majorTonic: {
+      treble: [n("A", 4), n("C", 5, "C♯"), n("E", 5), n("A", 5)],
+      bass: [n("A", 2), n("C", 3, "C♯"), n("E", 3), n("A", 3)],
+    },
+    minorTonic: {
+      treble: [n("F", 4, "F♯"), n("A", 4), n("C", 5, "C♯"), n("F", 5, "F♯")],
+      bass: [n("F", 2, "F♯"), n("A", 2), n("C", 3, "C♯"), n("F", 3, "F♯")],
+    },
+    storyTip: "3 o'clock = 3 sharps! Father (F♯), Charles (C♯), Goes (G♯) turn C into C♯ inside A–C♯–E–A!",
+    minorStoryTip: "F♯ minor shares A Major's 3 sharps! Both F♯ and C♯ appear in F♯–A–C♯–F♯!",
   },
   {
     idx: 4,
@@ -73,11 +115,21 @@ export const WHEEL_SLICES = [
     sharps: 4,
     flats: 0,
     rimLabel: "4♯",
+    accidentalLetters: ["F", "C", "G", "D"],
     accidentalsText: "4 sharps: F♯, C♯, G♯, D♯",
     side: "sharp",
     majorMidis: [64, 68, 71, 76],
     minorMidis: [61, 64, 68, 73],
-    storyTip: "4 o'clock = 4 sharps! Down (D♯) joins the team.",
+    majorTonic: {
+      treble: [n("E", 4), n("G", 4, "G♯"), n("B", 4), n("E", 5)],
+      bass: [n("E", 2), n("G", 2, "G♯"), n("B", 2), n("E", 3)],
+    },
+    minorTonic: {
+      treble: [n("C", 4, "C♯"), n("E", 4), n("G", 4, "G♯"), n("C", 5, "C♯")],
+      bass: [n("C", 3, "C♯"), n("E", 3), n("G", 3, "G♯"), n("C", 4, "C♯")],
+    },
+    storyTip: "4 o'clock = 4 sharps! Father Charles Goes Down (F♯, C♯, G♯, D♯). E Major tonic: E–G♯–B–E!",
+    minorStoryTip: "C♯ minor uses the same 4 sharps! Both C♯ and G♯ come right from F♯–C♯–G♯–D♯: C♯–E–G♯–C♯!",
   },
   {
     idx: 5,
@@ -89,11 +141,21 @@ export const WHEEL_SLICES = [
     sharps: 5,
     flats: 0,
     rimLabel: "5♯",
+    accidentalLetters: ["F", "C", "G", "D", "A"],
     accidentalsText: "5 sharps: F♯, C♯, G♯, D♯, A♯",
     side: "sharp",
     majorMidis: [59, 63, 66, 71],
     minorMidis: [68, 71, 75, 80],
-    storyTip: "5 o'clock = 5 sharps! Father Charles Goes Down And (A♯).",
+    majorTonic: {
+      treble: [n("B", 3), n("D", 4, "D♯"), n("F", 4, "F♯"), n("B", 4)],
+      bass: [n("B", 2), n("D", 3, "D♯"), n("F", 3, "F♯"), n("B", 3)],
+    },
+    minorTonic: {
+      treble: [n("G", 4, "G♯"), n("B", 4), n("D", 5, "D♯"), n("G", 5, "G♯")],
+      bass: [n("G", 2, "G♯"), n("B", 2), n("D", 3, "D♯"), n("G", 3, "G♯")],
+    },
+    storyTip: "5 o'clock = 5 sharps! Father Charles Goes Down And (A♯). B Major tonic: B–D♯–F♯–B!",
+    minorStoryTip: "G♯ minor shares B Major's 5 sharps! Hear the moody broken arpeggio: G♯–B–D♯–G♯!",
   },
   {
     idx: 6,
@@ -105,11 +167,21 @@ export const WHEEL_SLICES = [
     sharps: 6,
     flats: 6,
     rimLabel: "6♯/♭",
+    accidentalLetters: ["F", "C", "G", "D", "A", "E"],
     accidentalsText: "6 sharps (F♯–E♯) OR 6 flats (B♭–C♭) — Enharmonic Twins!",
     side: "bottom",
     majorMidis: [66, 70, 73, 78],
     minorMidis: [63, 66, 70, 75],
-    storyTip: "6 o'clock is where the Sharp Side and Flat Side meet! F♯ and G♭ play the exact same piano keys.",
+    majorTonic: {
+      treble: [n("F", 4, "F♯"), n("A", 4, "A♯"), n("C", 5, "C♯"), n("F", 5, "F♯")],
+      bass: [n("F", 2, "F♯"), n("A", 2, "A♯"), n("C", 3, "C♯"), n("F", 3, "F♯")],
+    },
+    minorTonic: {
+      treble: [n("D", 4, "D♯"), n("F", 4, "F♯"), n("A", 4, "A♯"), n("D", 5, "D♯")],
+      bass: [n("D", 3, "D♯"), n("F", 3, "F♯"), n("A", 3, "A♯"), n("D", 4, "D♯")],
+    },
+    storyTip: "6 o'clock is where Sharp Side and Flat Side meet! F♯–A♯–C♯–F♯ and G♭–B♭–D♭–G♭ use the same piano keys.",
+    minorStoryTip: "D♯ minor (6♯) & E♭ minor (6♭) are Enharmonic Twins too! Same moody black-key arpeggio!",
   },
   {
     idx: 7,
@@ -121,11 +193,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 5,
     rimLabel: "5♭",
+    accidentalLetters: ["B", "E", "A", "D", "G"],
     accidentalsText: "5 flats: B♭, E♭, A♭, D♭, G♭",
     side: "flat",
     majorMidis: [61, 65, 68, 73],
     minorMidis: [58, 61, 65, 70],
-    storyTip: "On the Flat Side, turning clockwise REDUCES flats — turning counter-clockwise ADDS flats! Here are 5 flats.",
+    majorTonic: {
+      treble: [n("D", 4, "D♭"), n("F", 4), n("A", 4, "A♭"), n("D", 5, "D♭")],
+      bass: [n("D", 3, "D♭"), n("F", 3), n("A", 3, "A♭"), n("D", 4, "D♭")],
+    },
+    minorTonic: {
+      treble: [n("B", 3, "B♭"), n("D", 4, "D♭"), n("F", 4), n("B", 4, "B♭")],
+      bass: [n("B", 2, "B♭"), n("D", 3, "D♭"), n("F", 3), n("B", 3, "B♭")],
+    },
+    storyTip: "Turning counter-clockwise from 12 adds flats! 5 flats = B-E-A-D-G. Tonic: D♭–F–A♭–D♭!",
+    minorStoryTip: "B♭ minor shares D♭ Major's 5 flats! Hear the warm dark B♭–D♭–F–B♭ broken arpeggio!",
   },
   {
     idx: 8,
@@ -137,11 +219,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 4,
     rimLabel: "4♭",
+    accidentalLetters: ["B", "E", "A", "D"],
     accidentalsText: "4 flats: B♭, E♭, A♭, D♭",
     side: "flat",
     majorMidis: [68, 72, 75, 80],
     minorMidis: [65, 68, 72, 77],
-    storyTip: "4 flats = B-E-A-D! Look: 2nd-to-last flat is A♭ → A♭ Major.",
+    majorTonic: {
+      treble: [n("A", 4, "A♭"), n("C", 5), n("E", 5, "E♭"), n("A", 5, "A♭")],
+      bass: [n("A", 2, "A♭"), n("C", 3), n("E", 3, "E♭"), n("A", 3, "A♭")],
+    },
+    minorTonic: {
+      treble: [n("F", 4), n("A", 4, "A♭"), n("C", 5), n("F", 5)],
+      bass: [n("F", 2), n("A", 2, "A♭"), n("C", 3), n("F", 3)],
+    },
+    storyTip: "4 flats = B-E-A-D! Notice how 2nd-to-last flat is A♭ → A♭–C–E♭–A♭!",
+    minorStoryTip: "F minor borrows the exact same 4 flats! Only the 3rd note A♭ is flatted inside F–A♭–C–F.",
   },
   {
     idx: 9,
@@ -153,11 +245,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 3,
     rimLabel: "3♭",
+    accidentalLetters: ["B", "E", "A"],
     accidentalsText: "3 flats: B♭, E♭, A♭",
     side: "flat",
     majorMidis: [63, 67, 70, 75],
     minorMidis: [60, 63, 67, 72],
-    storyTip: "9 o'clock = 3 steps left from 12:00 → 3 flats! E♭ Major & C minor.",
+    majorTonic: {
+      treble: [n("E", 4, "E♭"), n("G", 4), n("B", 4, "B♭"), n("E", 5, "E♭")],
+      bass: [n("E", 2, "E♭"), n("G", 2), n("B", 2, "B♭"), n("E", 3, "E♭")],
+    },
+    minorTonic: {
+      treble: [n("C", 4), n("E", 4, "E♭"), n("G", 4), n("C", 5)],
+      bass: [n("C", 3), n("E", 3, "E♭"), n("G", 3), n("C", 4)],
+    },
+    storyTip: "9 o'clock = 3 steps left from 12:00 → 3 flats! E♭ Major tonic: E♭–G–B♭–E♭.",
+    minorStoryTip: "C minor is Beethoven's dramatic key! Same 3 flats, giving C–E♭–G–C its stormy middle E♭!",
   },
   {
     idx: 10,
@@ -169,11 +271,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 2,
     rimLabel: "2♭",
+    accidentalLetters: ["B", "E"],
     accidentalsText: "2 flats: B♭, E♭",
     side: "flat",
     majorMidis: [58, 62, 65, 70],
     minorMidis: [67, 70, 74, 79],
-    storyTip: "2 steps left from 12:00 → 2 flats! B♭ Major & G minor.",
+    majorTonic: {
+      treble: [n("B", 3, "B♭"), n("D", 4), n("F", 4), n("B", 4, "B♭")],
+      bass: [n("B", 2, "B♭"), n("D", 3), n("F", 3), n("B", 3, "B♭")],
+    },
+    minorTonic: {
+      treble: [n("G", 4), n("B", 4, "B♭"), n("D", 5), n("G", 5)],
+      bass: [n("G", 2), n("B", 2, "B♭"), n("D", 3), n("G", 3)],
+    },
+    storyTip: "2 steps left from 12:00 → 2 flats (B♭, E♭)! Look: B♭ sits right below the staff on Treble!",
+    minorStoryTip: "G minor uses the same 2 flats! G–B♭–D–G lowers the B to B♭ for that minor colour!",
   },
   {
     idx: 11,
@@ -185,11 +297,21 @@ export const WHEEL_SLICES = [
     sharps: 0,
     flats: 1,
     rimLabel: "1♭",
+    accidentalLetters: ["B"],
     accidentalsText: "1 flat: B♭",
     side: "flat",
     majorMidis: [65, 69, 72, 77],
     minorMidis: [62, 65, 69, 74],
+    majorTonic: {
+      treble: [n("F", 4), n("A", 4), n("C", 5), n("F", 5)],
+      bass: [n("F", 2), n("A", 2), n("C", 3), n("F", 3)],
+    },
+    minorTonic: {
+      treble: [n("D", 4), n("F", 4), n("A", 4), n("D", 5)],
+      bass: [n("D", 3), n("F", 3), n("A", 3), n("D", 4)],
+    },
     storyTip: "Turn 1 step LEFT (down a 5th from C → F) and add your very first flat: Battle (B♭)!",
+    minorStoryTip: "D minor shares F Major's 1 flat (B♭). Notice how its broken arpeggio D–F–A–D uses all natural notes!",
   },
 ];
 
@@ -209,13 +331,22 @@ function ringSectorPath(cx, cy, rInner, rOuter, startDeg, endDeg) {
   return `M ${p1.x} ${p1.y} A ${rOuter} ${rOuter} 0 0 1 ${p2.x} ${p2.y} L ${p3.x} ${p3.y} A ${rInner} ${rInner} 0 0 0 ${p4.x} ${p4.y} Z`;
 }
 
-export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = [] } = {}) {
+export function renderWheelSVG({
+  selectedIdx = 0,
+  selectedRing = "major",
+  mode = "clock",
+  foundKeys = [],
+  foundIdxs = [],
+} = {}) {
   const cx = 260;
   const cy = 260;
   const rRim = 224;
   const rMid = 156;
   const rInner = 92;
-  const foundSet = new Set(foundIdxs);
+  const foundKeySet = new Set([
+    ...foundKeys,
+    ...foundIdxs.map((idx) => `${idx}:major`),
+  ]);
   const isChallenge = mode === "challenge";
 
   let wedgesSvg = "";
@@ -224,8 +355,14 @@ export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = []
     const centerDeg = -90 + i * 30;
     const startDeg = centerDeg - 15;
     const endDeg = centerDeg + 15;
-    const isSel = !isChallenge && i === selectedIdx;
-    const isFound = isChallenge && foundSet.has(i);
+
+    const isSliceSel = !isChallenge && i === selectedIdx;
+    const isMajorActive =
+      (isSliceSel && selectedRing === "major") ||
+      (isChallenge && foundKeySet.has(`${i}:major`));
+    const isMinorActive =
+      (isSliceSel && selectedRing === "minor") ||
+      (isChallenge && foundKeySet.has(`${i}:minor`));
 
     let outerFill = "#f8f7f4";
     if (slice.side === "top") outerFill = "#fef3c7";
@@ -233,13 +370,15 @@ export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = []
     else if (slice.side === "flat") outerFill = "#eff6ff";
     else if (slice.side === "bottom") outerFill = "#f3e8ff";
 
-    let innerFill = "#ffffff";
+    let innerFill = mode === "twins" ? "#fef3c7" : "#ffffff";
 
-    if (isSel || isFound) {
+    if (isMajorActive) {
       outerFill = "#81b64c";
-      innerFill = mode === "twins" ? "#81b64c" : "#d9f99d";
-    } else if (mode === "twins") {
-      innerFill = "#fef3c7";
+      if (!isMinorActive) innerFill = "#d9f99d";
+    }
+    if (isMinorActive) {
+      innerFill = "#7c3aed";
+      if (!isMajorActive) outerFill = "#ede9fe";
     }
 
     const outerPath = ringSectorPath(cx, cy, rMid, rRim, startDeg, endDeg);
@@ -248,37 +387,50 @@ export function renderWheelSVG({ selectedIdx = 0, mode = "clock", foundIdxs = []
     const innerPos = polarToXY(cx, cy, (rInner + rMid) / 2, centerDeg);
     const rimPos = polarToXY(cx, cy, rRim + 18, centerDeg);
 
-    const outerTextColor = isSel || isFound ? "#ffffff" : "#262421";
-    const innerTextColor = isSel || isFound ? "#14532d" : "#475569";
+    const outerTextColor = isMajorActive ? "#ffffff" : "#262421";
+    const innerTextColor = isMinorActive
+      ? "#ffffff"
+      : isMajorActive
+      ? "#14532d"
+      : "#475569";
 
     wedgesSvg += `
-      <g class="wheel-wedge ${isSel ? "is-selected" : ""}" data-wheel-slice="${i}" role="button" tabindex="0" aria-label="${slice.major} / ${slice.minor}">
-        <path d="${outerPath}" fill="${outerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "3.2" : "1.8"}"/>
-        <path d="${innerPath}" fill="${innerFill}" stroke="${isSel ? "#262421" : "#cbd5e1"}" stroke-width="${isSel ? "2.8" : "1.6"}"/>
+      <g class="wheel-wedge wheel-wedge-major ${isMajorActive ? "is-selected" : ""}" data-wheel-slice="${i}" data-wheel-ring="major" role="button" tabindex="0" aria-label="${slice.major}">
+        <path d="${outerPath}" fill="${outerFill}" stroke="${isMajorActive ? "#262421" : "#cbd5e1"}" stroke-width="${isMajorActive ? "3.4" : "1.8"}"/>
         <text x="${outerPos.x}" y="${outerPos.y + 7}" text-anchor="middle" font-size="${slice.shortMajor.length > 3 ? "15.5" : "21"}" font-weight="900" fill="${outerTextColor}">${slice.shortMajor}</text>
-        <text x="${innerPos.x}" y="${innerPos.y + 5}" text-anchor="middle" font-size="${slice.shortMinor.length > 4 ? "11.5" : "15"}" font-weight="800" fill="${innerTextColor}">${slice.shortMinor}</text>
-        ${
-          !isChallenge
-            ? `<text x="${rimPos.x}" y="${rimPos.y + 5}" text-anchor="middle" font-size="14" font-weight="900" fill="#475569">${slice.rimLabel}</text>`
-            : ""
-        }
       </g>
+      <g class="wheel-wedge wheel-wedge-minor ${isMinorActive ? "is-selected" : ""}" data-wheel-slice="${i}" data-wheel-ring="minor" role="button" tabindex="0" aria-label="${slice.minor}">
+        <path d="${innerPath}" fill="${innerFill}" stroke="${isMinorActive ? "#262421" : "#cbd5e1"}" stroke-width="${isMinorActive ? "3.2" : "1.6"}"/>
+        <text x="${innerPos.x}" y="${innerPos.y + 5}" text-anchor="middle" font-size="${slice.shortMinor.length > 4 ? "11.5" : "15"}" font-weight="800" fill="${innerTextColor}">${slice.shortMinor}</text>
+      </g>
+      ${
+        !isChallenge
+          ? `<text x="${rimPos.x}" y="${rimPos.y + 5}" text-anchor="middle" font-size="14" font-weight="900" fill="#475569" pointer-events="none">${slice.rimLabel}</text>`
+          : ""
+      }
     `;
   });
 
   const activeSlice = WHEEL_SLICES[selectedIdx] || WHEEL_SLICES[0];
-  const hubTop = isChallenge ? "TAP A" : activeSlice.rimLabel;
-  const hubMain = isChallenge ? "SLICE!" : activeSlice.shortMajor;
-  const hubSub = isChallenge ? `${foundSet.size}/5 Found` : activeSlice.shortMinor;
+  const isMinor = !isChallenge && selectedRing === "minor";
+  const hubStroke = isMinor ? "#8b5cf6" : "#5d8a32";
+  const hubTopColor = isMinor ? "#c4b5fd" : "#a3e635";
+  const hubTop = isChallenge ? "TAP A" : `${activeSlice.rimLabel} · ${isMinor ? "MINOR" : "MAJOR"}`;
+  const hubMain = isChallenge ? "SLICE!" : isMinor ? activeSlice.shortMinor : activeSlice.shortMajor;
+  const hubSub = isChallenge
+    ? `${foundKeySet.size}/6 Found`
+    : isMinor
+    ? `Twin: ${activeSlice.shortMajor}`
+    : `Twin: ${activeSlice.shortMinor}`;
 
   return `
     <svg class="wheel-svg" width="520" height="520" viewBox="0 0 520 520" role="img" aria-label="Interactive Wheel of Fifths">
       <circle cx="${cx}" cy="${cy}" r="254" fill="#ffffff" stroke="#dddad3" stroke-width="2.5"/>
       ${wedgesSvg}
-      <circle cx="${cx}" cy="${cy}" r="${rInner - 3}" fill="#262421" stroke="#5d8a32" stroke-width="4"/>
-      <text x="${cx}" y="${cy - 24}" text-anchor="middle" font-size="17" font-weight="800" fill="#a3e635">${hubTop}</text>
+      <circle cx="${cx}" cy="${cy}" r="${rInner - 3}" fill="#262421" stroke="${hubStroke}" stroke-width="4.5"/>
+      <text x="${cx}" y="${cy - 24}" text-anchor="middle" font-size="14.5" font-weight="800" fill="${hubTopColor}">${hubTop}</text>
       <text x="${cx}" y="${cy + 9}" text-anchor="middle" font-size="${hubMain.length > 3 ? "21" : "28"}" font-weight="900" fill="#ffffff">${hubMain}</text>
-      <text x="${cx}" y="${cy + 36}" text-anchor="middle" font-size="${hubSub.length > 6 ? "14" : "17"}" font-weight="800" fill="#c3c2bf">${hubSub}</text>
+      <text x="${cx}" y="${cy + 36}" text-anchor="middle" font-size="${hubSub.length > 9 ? "13" : "15"}" font-weight="800" fill="#c3c2bf">${hubSub}</text>
     </svg>
   `.trim();
 }
@@ -295,11 +447,12 @@ export const WHEEL_OF_FIFTHS_LESSON = {
       type: "wheel_lab",
       mode: "clock",
       label: "Sharp Side",
-      title: "1. Meet the Music Clock: Turn Right for Sharps!",
+      title: "1. Turn Right for Sharps (Outer Major + Inner Minor!)",
       coachText:
-        "Think of the Wheel of Fifths like a giant clock! Start at 12 o'clock (C Major = 0 sharps). Every time you step 1 hour CLOCKWISE, you jump up 5 notes (a Perfect 5th) and add ONE sharp!",
-      trick: "Clockwise = +5 notes up & +1 sharp! Watch them stack in Father Charles Goes Down And order!",
+        "Think of the Wheel like a clock! Tap the OUTER ring for Major or the INNER ring for Minor — watch how every slice plays its broken tonic notes and lights them up on the staff!",
+      trick: "Clockwise = +5 notes up & +1 sharp in Father Charles Goes Down And Ends Battle order!",
       initialIdx: 1,
+      initialRing: "major",
     },
     {
       id: "wof_s2",
@@ -308,36 +461,39 @@ export const WHEEL_OF_FIFTHS_LESSON = {
       label: "Flat Side",
       title: "2. Turn Left for Flats & Meet 6 O'Clock!",
       coachText:
-        "Start at 12 o'clock (C) and turn LEFT (counter-clockwise) instead! Each step left goes DOWN a 5th (C → F → B♭ → E♭ → A♭ → D♭) and adds ONE flat. At 6 o'clock, both sides collide in Enharmonic Twins (F♯ = G♭)!",
-      trick: "Turn Left = +1 flat in B-E-A-D-G order! Notice how 9 o'clock is 3 steps left from 12 = 3 flats!",
+        "Start at 12 o'clock (C) and turn LEFT (counter-clockwise)! Each step left goes DOWN a 5th (C → F → B♭ → E♭ → A♭ → D♭) and adds ONE flat. Tap any outer or inner wedge to hear & see its 4 tonic notes!",
+      trick: "Turn Left = +1 flat in B-E-A-D-G-C-F order! Notice how 9 o'clock = 3 steps left = 3 flats!",
       initialIdx: 11,
+      initialRing: "major",
     },
     {
       id: "wof_s3",
       type: "wheel_lab",
       mode: "twins",
       label: "Minor Twins",
-      title: "3. The Inner Ring: Relative Minor Twins!",
+      title: "3. Tap the Inner Ring for Minor Twins!",
       coachText:
-        "Every Major slice on the outside ring has a Relative Minor twin sitting right underneath it on the inside ring! They share the EXACT SAME key signature — tap any slice to hear Major then Minor!",
-      trick: "To jump from the outer ring (Major) to the inner ring (Minor), count 3 semitones DOWN on the piano!",
+        "Every Major slice (outer ring) has a Relative Minor twin sitting right underneath it on the INNER ring! Tap the inner Minor wedges to hear their broken Minor tonic arpeggios and watch their 4 notes on the lines!",
+      trick: "Outer Major → Inner Minor share the EXACT same key signature! Count 3 semitones DOWN to find the Minor tonic.",
       initialIdx: 0,
+      initialRing: "minor",
     },
     {
       id: "wof_s4",
       type: "wheel_lab",
       mode: "challenge",
       label: "Wheel Game",
-      title: "4. Wheel Explorer Game (5 Tap Quests!)",
+      title: "4. Dual-Ring Wheel Explorer (6 Quests!)",
       coachText:
-        "The sharp/flat badges on the outside are hidden! Use the clock positions to tap the right slice directly on the wheel!",
-      trick: "Clockwise steps = number of sharps. Counter-clockwise steps from 12:00 = number of flats!",
+        "Pay attention to whether a quest asks for the OUTER Major ring or the INNER Minor ring, then tap the exact spot on the wheel!",
+      trick: "Outer ring = Major (sunny!). Inner ring = Relative Minor (moody!).",
       challenges: [
-        { targetIdx: 0, prompt: "Tap 12 o'clock (0 sharps, 0 flats)!", hint: "Home base right at the very top!" },
-        { targetIdx: 2, prompt: "Tap the key 2 steps CLOCKWISE from C (2 sharps)!", hint: "1:00 is G (1♯), so 2:00 is...?" },
-        { targetIdx: 11, prompt: "Tap the key with 1 FLAT (1 step left from C)!", hint: "11 o'clock!" },
-        { targetIdx: 3, prompt: "Tap the Major key with 3 SHARPS (3 o'clock)!", hint: "C → G → D → ?" },
-        { targetIdx: 9, prompt: "Tap the Major key with 3 FLATS (9 o'clock)!", hint: "C → F → B♭ → ?" },
+        { targetIdx: 0, targetRing: "major", prompt: "Tap 12 o'clock OUTER ring (C Major, 0 sharps/flats)!", hint: "Outer wedge at the very top!" },
+        { targetIdx: 2, targetRing: "major", prompt: "Tap the OUTER Major key with 2 SHARPS (2:00)!", hint: "1:00 is G (1♯), so 2:00 outer ring is D Major!" },
+        { targetIdx: 0, targetRing: "minor", prompt: "Tap the INNER Relative Minor twin of C Major (A minor)!", hint: "Inner purple-ring wedge right under C at 12:00!" },
+        { targetIdx: 11, targetRing: "major", prompt: "Tap the OUTER Major key with 1 FLAT (11:00)!", hint: "1 step left from C at 11 o'clock!" },
+        { targetIdx: 9, targetRing: "minor", prompt: "Tap C minor on the INNER ring (9 o'clock, 3 flats)!", hint: "Inside E♭ Major at 9 o'clock!" },
+        { targetIdx: 1, targetRing: "minor", prompt: "Tap E minor on the INNER ring (1 o'clock, 1 sharp)!", hint: "Inside G Major at 1 o'clock!" },
       ],
     },
     {
