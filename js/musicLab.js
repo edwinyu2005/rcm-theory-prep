@@ -15,6 +15,12 @@ import {
   handleSoundtrackClick,
   clearSoundtrackTimers,
 } from "./labSoundtrack.js";
+import {
+  createTimeMachineSession,
+  renderTimeMachine,
+  handleTimeMachineClick,
+  playTimeMachineClip,
+} from "./labTimeMachine.js";
 
 export const LAB_MODULES = [
   {
@@ -68,6 +74,13 @@ export function createLabSession(labId) {
   }
   if (labId === "soundtrack_builder") {
     return createSoundtrackSession();
+  }
+  if (labId === "time_machine") {
+    const s = createTimeMachineSession();
+    if (typeof window !== "undefined") {
+      playTimeMachineClip(s.rounds[0]);
+    }
+    return s;
   }
   const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
   return {
@@ -136,6 +149,10 @@ export function renderLabView(containerEl, activeLabSession, state) {
     renderSoundtrack(containerEl, activeLabSession);
     return;
   }
+  if (activeLabSession.labId === "time_machine") {
+    renderTimeMachine(containerEl, activeLabSession);
+    return;
+  }
 
   containerEl.innerHTML = `
     <div class="card" style="text-align:center; padding:32px 20px;">
@@ -162,6 +179,9 @@ export function handleLabClick(target, containerEl, session, state, callbacks = 
   }
   if (session.labId === "soundtrack_builder") {
     return handleSoundtrackClick(target, containerEl, session, state, callbacks);
+  }
+  if (session.labId === "time_machine") {
+    return handleTimeMachineClick(target, containerEl, session, state, callbacks);
   }
   return false;
 }

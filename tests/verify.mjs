@@ -20,6 +20,7 @@ import {
   completeWeekLesson,
   recordArcadeResult,
   recordDailyTacticsResult,
+  recordLabResult,
   getEloTitle,
 } from "../js/planner.js";
 import {
@@ -34,6 +35,10 @@ import {
   detectEndingCadence,
   createSoundtrackSession,
 } from "../js/labSoundtrack.js";
+import {
+  TIME_MACHINE_ROUNDS,
+  createTimeMachineSession,
+} from "../js/labTimeMachine.js";
 import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
@@ -83,6 +88,7 @@ async function testSyntax() {
     "js/labRhythmDoctor.js",
     "js/labScaleStepper.js",
     "js/labSoundtrack.js",
+    "js/labTimeMachine.js",
     "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -623,7 +629,24 @@ async function testDailyTacticsAndElo() {
   const stSess = createSoundtrackSession();
   assert.equal(stSess.slots.length, 4);
 
-  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor, Scale Stepper & Soundtrack passed");
+  // Time Machine Baroque vs Classical history game & badge
+  assert.equal(TIME_MACHINE_ROUNDS.length, 10);
+  for (const tm of TIME_MACHINE_ROUNDS) {
+    assert.ok(tm.answerIndex >= 0 && tm.answerIndex < tm.options.length);
+    assert.ok(Array.isArray(tm.audioPayload) && tm.audioPayload.length >= 3);
+  }
+  const tmSess = createTimeMachineSession();
+  assert.equal(tmSess.rounds.length, 8);
+
+  const labBadgeRes = recordLabResult(st, "time_machine", {
+    score: 7,
+    total: 8,
+    pct: 88,
+    xpEarned: 64,
+  });
+  assert.ok(labBadgeRes.state.gamification.badges.includes("time_traveler"));
+
+  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics & All 4 Music Labs passed");
 }
 
 async function main() {

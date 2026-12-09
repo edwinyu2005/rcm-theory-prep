@@ -1758,6 +1758,17 @@ button, input, select {
   background: var(--card-soft);
 }
 
+.era-banner {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #fde68a;
+  font-weight: 900;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+}
+
 @media print {
   .no-print { display: none !important; }
   .workspace { padding: 0; }
