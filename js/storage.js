@@ -47,6 +47,7 @@ function normalizeState(raw) {
     gamification: {
       ...fallback.gamification,
       ...raw.gamification,
+      arcadeStats: raw.gamification.arcadeStats || {},
       lessonProgress: raw.gamification.lessonProgress || {},
     },
   };

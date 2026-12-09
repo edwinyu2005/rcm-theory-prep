@@ -133,6 +133,18 @@ export function playCadence(chordMidisArray) {
   });
 }
 
+export function playProgression(chordsArray, stepSec = 0.85) {
+  if (muted || !Array.isArray(chordsArray) || chordsArray.length === 0) return;
+  unlockAudio();
+  const noteDur = Math.max(0.55, stepSec * 0.9);
+  chordsArray.forEach((chord, idx) => {
+    if (!Array.isArray(chord) || chord.length === 0) return;
+    const start = idx * stepSec;
+    const g = Math.min(0.2, 0.5 / Math.max(1, chord.length));
+    chord.forEach((m) => playNote(m, noteDur, start, g));
+  });
+}
+
 export function playMelody(notesArray, tempoBpm = 100) {
   if (muted || !Array.isArray(notesArray)) return;
   unlockAudio();

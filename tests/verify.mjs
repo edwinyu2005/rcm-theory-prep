@@ -18,7 +18,15 @@ import {
   toggleSrItem,
   recordLessonStep,
   completeWeekLesson,
+  recordArcadeResult,
 } from "../js/planner.js";
+import {
+  ARCADE_GAMES,
+  generateNoteSpeedQuestion,
+  generateEarBattleSet,
+  createArcadeSession,
+  finalizeArcadeSession,
+} from "../js/arcadeGames.js";
 import { BATCH1_LESSONS, ALL_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
 import { BATCH2_LESSONS } from "../js/lessonsDataBatch2.js";
 import { WHEEL_SLICES, renderWheelSVG } from "../js/wheelOfFifths.js";
@@ -48,6 +56,7 @@ async function testSyntax() {
     "js/lessonsDataBatch2.js",
     "js/wheelOfFifths.js",
     "js/lessonPlayer.js",
+    "js/arcadeGames.js",
     "js/app.js",
   ];
   for (const rel of files) {
@@ -199,8 +208,13 @@ async function testAppViewsSmoke() {
   assert.ok(elements.get("view-plan").innerHTML.includes("The Wheel of Fifths"), "Roadmap view failed to render");
 
   appMod.switchTab("arcade");
-  assert.ok(elements.get("view-arcade").innerHTML.includes("Play Quizzes"), "Play view failed to render");
-  assert.ok(elements.get("view-arcade").innerHTML.includes("Key Signature Sprint"), "Play games missing");
+  const arcadeHtml = elements.get("view-arcade").innerHTML;
+  assert.ok(arcadeHtml.includes("Arcade Games"), "Play Arcade Games section missing");
+  assert.ok(arcadeHtml.includes("Theory Rush"), "Theory Rush card missing");
+  assert.ok(arcadeHtml.includes("Note Speed Run"), "Note Speed Run card missing");
+  assert.ok(arcadeHtml.includes("Ear Battle (L7 Prep)"), "Ear Battle card missing");
+  assert.ok(arcadeHtml.includes("Play Topic Quizzes"), "Play Topic Quizzes header missing");
+  assert.ok(arcadeHtml.includes("Key Signature Sprint"), "Play games missing");
 
   appMod.switchTab("status");
   assert.ok(elements.get("view-status").innerHTML.includes("Monthly Theory Progress"), "Progress view failed to render");
@@ -385,6 +399,47 @@ async function testLiveServer() {
   }
 }
 
+async function testNewArcadeGames() {
+  assert.equal(ARCADE_GAMES.length, 3);
+  assert.deepEqual(
+    ARCADE_GAMES.map((g) => g.id),
+    ["puzzle_rush", "note_speed_run", "ear_battle"]
+  );
+
+  for (let i = 0; i < 20; i++) {
+    const nq = generateNoteSpeedQuestion("L6");
+    assert.ok(nq.clef === "treble" || nq.clef === "bass");
+    assert.ok(nq.pitchClass >= 0 && nq.pitchClass < 12);
+    assert.ok(nq.svg.includes("<svg"));
+  }
+
+  const earSet = generateEarBattleSet("All", 8);
+  assert.equal(earSet.length, 8);
+  for (const eq of earSet) {
+    assert.ok(eq.answerIndex >= 0 && eq.answerIndex < eq.options.length);
+    assert.ok(Array.isArray(eq.audioPayload) && eq.audioPayload.length >= 2);
+  }
+
+  let st = createDefaultState("2026-12-07");
+  const rushSession = createArcadeSession("puzzle_rush", "All", 0);
+  rushSession.score = 10;
+  rushSession.attempts = 13;
+  rushSession.bestCombo = 6;
+  rushSession.missedQuestions = [rushSession.currentQuestion];
+  const rushDone = finalizeArcadeSession(rushSession, st, "out_of_hearts");
+  st = rushDone.nextState;
+  assert.equal(st.gamification.arcadeStats.puzzle_rush.bestScore, 10);
+  assert.ok(st.gamification.badges.includes("rush_legend"), "Expected rush_legend badge");
+  assert.equal(st.gamification.mistakeVault.length, 1, "Missed Rush question should enter Mistake Vault");
+
+  const earDone = recordArcadeResult(st, "ear_battle", { score: 7, total: 8, pct: 88, xpEarned: 62 });
+  st = earDone.state;
+  assert.equal(st.gamification.arcadeStats.ear_battle.bestPct, 88);
+  assert.ok(st.gamification.badges.includes("golden_ears"), "Expected golden_ears badge");
+
+  console.log("✓ New Arcade Games (Theory Rush, Note Speed Run, L7 Ear Battle) & badges passed");
+}
+
 async function main() {
   await testSyntax();
   testDefaultState();
@@ -394,6 +449,7 @@ async function main() {
   testPlannerEngine();
   testQuizzesAndVault();
   testNotationSVG();
+  await testNewArcadeGames();
   await testLiveServer();
   console.log("\nALL TESTS PASSED!");
 }

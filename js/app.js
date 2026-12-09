@@ -48,6 +48,16 @@ import {
   renderLessonPlayer,
   handleLessonPlayerClick,
 } from "./lessonPlayer.js";
+import {
+  ARCADE_GAMES,
+  createArcadeSession,
+  startArcadeTimers,
+  cleanupArcadeTimers,
+  finalizeArcadeSession,
+  renderArcadeGame,
+  handleArcadeGameClick,
+  playEarBattlePrompt,
+} from "./arcadeGames.js";
 
 let state = null;
 let activeTab = "today"; // "today" | "plan" | "arcade" | "status"
@@ -67,6 +77,7 @@ let timerIntervalId = null;
 
 // Active Quiz Runner state
 let quizSession = null;
+let arcadeSession = null;
 let selectedLevelMode = "All";
 
 function todayISO() {
@@ -149,6 +160,10 @@ function switchTab(tabName) {
     activeWeekId = null;
     activeLessonSession = null;
   }
+  if (tabName !== "arcade") {
+    cleanupArcadeTimers();
+    arcadeSession = null;
+  }
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
@@ -180,6 +195,8 @@ function startWeekLesson(weekId, returnTab = null) {
     openWeekMission(weekId);
     return;
   }
+  cleanupArcadeTimers();
+  arcadeSession = null;
   lessonReturnTab = returnTab || (activeTab === "arcade" ? "arcade" : "plan");
   const weekIdx = state.weeks.findIndex((w) => w.id === weekId);
   const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : null;
@@ -709,8 +726,56 @@ function playQuestionAudio(q) {
   }
 }
 
+function getArcadeCallbacks() {
+  return {
+    onExit: () => {
+      cleanupArcadeTimers();
+      arcadeSession = null;
+      renderArcadeView();
+    },
+    onReplay: (gameId, levelMode) => {
+      startArcadeGame(gameId, levelMode);
+    },
+    onOutOfHearts: () => {
+      completeArcadeSession("out_of_hearts");
+    },
+    onComplete: () => {
+      completeArcadeSession("complete");
+    },
+  };
+}
+
+function completeArcadeSession(reason = "complete") {
+  if (!arcadeSession || arcadeSession.finished) return;
+  const { nextState, newlyUnlocked } = finalizeArcadeSession(arcadeSession, state, reason);
+  if (arcadeSession.xpEarned > 0) playChime("levelup");
+  commitState(nextState);
+  newlyUnlocked.forEach((b) => showToast(`🏆 Badge Unlocked: ${b.icon} ${b.name}!`));
+}
+
+function startArcadeGame(gameId, levelMode = selectedLevelMode) {
+  unlockAudio();
+  quizSession = null;
+  const prevBest = state.gamification.arcadeStats?.[gameId]?.bestScore || 0;
+  arcadeSession = createArcadeSession(gameId, levelMode, prevBest);
+  renderArcadeView();
+
+  if (typeof arcadeSession.timeLeft === "number") {
+    startArcadeTimers(arcadeSession, {
+      onExpire: () => completeArcadeSession("time_up"),
+    });
+  } else if (arcadeSession.gameId === "ear_battle" && arcadeSession.questions?.[0]) {
+    playEarBattlePrompt(arcadeSession.questions[0]);
+  }
+}
+
 function renderArcadeView() {
   const el = document.getElementById("view-arcade");
+
+  if (arcadeSession) {
+    renderArcadeGame(el, arcadeSession, getArcadeCallbacks());
+    return;
+  }
 
   if (!quizSession) {
     const vaultCount = (state.gamification.mistakeVault || []).length;
@@ -730,8 +795,8 @@ function renderArcadeView() {
       <div class="card">
         <div class="card-head">
           <div>
-            <h1 class="h1">Play Quizzes</h1>
-            <div class="muted">Short 8-question bursts — pick a level and jump in!</div>
+            <h1 class="h1">🔥 Arcade Games</h1>
+            <div class="muted">Fast Chess.com-style sprints, piano speed drills &amp; Level 7 ear battles!</div>
           </div>
           <div class="seg-row">
             ${["All", "L3-L5", "L6"]
@@ -740,6 +805,42 @@ function renderArcadeView() {
                   `<button type="button" class="seg-pill ${selectedLevelMode === lvl ? "active" : ""}" data-quiz-level="${lvl}">${lvl === "All" ? "All Levels" : lvl}</button>`
               )
               .join("")}
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-top:14px;">
+          ${ARCADE_GAMES.map((g) => {
+            const stat = state.gamification.arcadeStats?.[g.id];
+            const bestLabel =
+              g.id === "ear_battle"
+                ? stat
+                  ? `Best ${stat.bestPct}%`
+                  : ""
+                : stat
+                ? `Best ${stat.bestScore}`
+                : "";
+            return `
+              <div class="card-soft" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+                <div>
+                  <div style="display:flex; justify-content:space-between; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <span class="pill pill-planned">${escapeHtml(g.badge)}</span>
+                    ${bestLabel ? `<span class="pill pill-done">${bestLabel}</span>` : ""}
+                  </div>
+                  <div class="h2" style="margin-top:8px;">${g.icon} ${escapeHtml(g.title)}</div>
+                  <div class="muted" style="font-size:0.86rem; margin-top:4px;">${escapeHtml(g.desc)}</div>
+                </div>
+                <button type="button" class="btn-chess-green" data-start-arcade="${g.id}">Play Arcade →</button>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="h2">Play Topic Quizzes</div>
+            <div class="muted">Short 8-question bursts — pick a level and jump in!</div>
           </div>
         </div>
 
@@ -1325,6 +1426,12 @@ function handleActionClick(e) {
     if (handled) return;
   }
 
+  if (activeTab === "arcade" && arcadeSession) {
+    const arcadeEl = document.getElementById("view-arcade");
+    const handled = handleArcadeGameClick(e.target, arcadeEl, arcadeSession, getArcadeCallbacks());
+    if (handled) return;
+  }
+
   const startLessonBtn = e.target.closest("[data-start-lesson]");
   if (startLessonBtn && !startLessonBtn.disabled) {
     unlockAudio();
@@ -1478,6 +1585,11 @@ function handleActionClick(e) {
     renderArcadeView();
     return;
   }
+  const startArcadeBtn = e.target.closest("[data-start-arcade]");
+  if (startArcadeBtn) {
+    startArcadeGame(startArcadeBtn.dataset.startArcade, selectedLevelMode);
+    return;
+  }
   const startGameBtn = e.target.closest("[data-start-game]");
   if (startGameBtn) {
     startQuiz(startGameBtn.dataset.startGame, selectedLevelMode);
@@ -1552,7 +1664,9 @@ function handleActionClick(e) {
   if (e.target.id === "reset-plan-btn") {
     if (window.confirm("Reset all checkboxes, XP, and custom dates back to a fresh 24-week plan?")) {
       const fresh = createDefaultState(getNextMondayISO());
+      cleanupArcadeTimers();
       quizSession = null;
+      arcadeSession = null;
       activeWeekId = null;
       closeModal();
       commitState(fresh, { immediate: true });

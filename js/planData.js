@@ -18,6 +18,8 @@ export const BADGE_DEFS = [
   { id: "halfway_hero", name: "Halfway Hero", icon: "⛰️", desc: "Reach 50% completion on your 6-month theory plan." },
   { id: "sightreading_starter", name: "Steady Beat", icon: "👀", desc: "Complete 4 Four Star sight-reading/playback checkpoints." },
   { id: "wheel_wizard", name: "Wheel Wizard", icon: "🎡", desc: "Master the interactive Wheel of Fifths session." },
+  { id: "rush_legend", name: "Rush Legend", icon: "⚡", desc: "Score 10+ in Theory Rush or 12+ in Note Speed Run." },
+  { id: "golden_ears", name: "Golden Ears", icon: "🎧", desc: "Score 80%+ on L7 Ear Battle." },
   { id: "exam_ready", name: "Level 6 Exam Ready", icon: "🏆", desc: "Complete all 3 paper practice exams in Month 6." },
 ];
 
@@ -833,6 +835,7 @@ export function createDefaultState(startDateISO = getNextMondayISO()) {
       xp: 0,
       badges: [],
       quizStats: {},
+      arcadeStats: {},
       mistakeVault: [],
       vaultClearedCount: 0,
       audioPlayedCount: 0,

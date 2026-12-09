@@ -209,6 +209,14 @@ export function evaluateBadges(state) {
     earned.add("wheel_wizard");
   }
 
+  const arcadeStats = next.gamification.arcadeStats || {};
+  if ((arcadeStats.puzzle_rush?.bestScore || 0) >= 10 || (arcadeStats.note_speed_run?.bestScore || 0) >= 12) {
+    earned.add("rush_legend");
+  }
+  if ((arcadeStats.ear_battle?.bestPct || 0) >= 80) {
+    earned.add("golden_ears");
+  }
+
   const newlyUnlocked = BADGE_DEFS.filter(
     (b) => earned.has(b.id) && !(state.gamification.badges || []).includes(b.id)
   );
@@ -522,5 +530,43 @@ export function completeWeekLesson(
     newlyUnlocked: evalRes.newlyUnlocked,
     skippedCount,
     firstCompletion,
+  };
+}
+
+export function recordArcadeResult(
+  state,
+  gameId,
+  { score = 0, total = 0, pct = 0, xpEarned = 0 } = {}
+) {
+  const next = JSON.parse(JSON.stringify(state));
+  next.gamification.arcadeStats = next.gamification.arcadeStats || {};
+  const prev = next.gamification.arcadeStats[gameId] || {
+    attempts: 0,
+    bestScore: 0,
+    bestPct: 0,
+    lastScore: 0,
+  };
+
+  const normalizedPct =
+    pct > 0 ? pct : total > 0 ? Math.round((score / total) * 100) : 0;
+  const isNewBest = score > (prev.bestScore || 0);
+
+  next.gamification.arcadeStats[gameId] = {
+    attempts: prev.attempts + 1,
+    bestScore: Math.max(prev.bestScore || 0, score),
+    bestPct: Math.max(prev.bestPct || 0, normalizedPct),
+    lastScore: score,
+    lastPlayedAt: new Date().toISOString(),
+  };
+
+  next.gamification.xp = (next.gamification.xp || 0) + Math.max(0, xpEarned);
+  const evalRes = evaluateBadges(next);
+
+  return {
+    state: evalRes.state,
+    newlyUnlocked: evalRes.newlyUnlocked,
+    isNewBest,
+    prevBestScore: prev.bestScore || 0,
+    xpEarned: Math.max(0, xpEarned),
   };
 }
