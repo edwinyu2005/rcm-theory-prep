@@ -34,6 +34,7 @@ jobs:
           mkdir -p dist
           cp index.html styles.css manifest.json icon.svg dist/
           cp -R js dist/
+          node scripts/stamp-dist.mjs "${{ github.sha }}"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

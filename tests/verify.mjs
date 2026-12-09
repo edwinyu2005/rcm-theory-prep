@@ -58,6 +58,7 @@ async function testSyntax() {
     "js/lessonPlayer.js",
     "js/arcadeGames.js",
     "js/app.js",
+    "scripts/stamp-dist.mjs",
   ];
   for (const rel of files) {
     execFileSync(process.execPath, ["--check", path.join(ROOT, rel)], { stdio: "pipe" });

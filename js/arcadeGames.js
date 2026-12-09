@@ -515,8 +515,8 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
     containerEl.innerHTML = `
       <div class="card">
         ${renderArcadeHud(session)}
-        <div class="quiz-split" style="margin-top:16px;">
-          <div class="quiz-stage-pane">
+        <div class="quiz-two-pane" style="margin-top:16px;">
+          <div class="quiz-board">
             <div class="kicker">RUSH TOPIC · ${escapeHtml(q.rushSource.replace("_", " ").toUpperCase())}</div>
             <div class="h2" style="margin-top:6px;">${escapeHtml(q.prompt)}</div>
             ${q.visualHtml ? `<div style="margin-top:14px;">${q.visualHtml}</div>` : ""}
@@ -526,14 +526,14 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
                 : ""
             }
           </div>
-          <div class="quiz-answer-pane">
+          <div class="quiz-coach">
             <div class="quiz-options">
               ${q.options
                 .map((opt, idx) => {
-                  let cls = "quiz-option";
+                  let cls = "option-btn";
                   if (session.answered) {
-                    if (idx === q.answerIndex) cls += " is-correct";
-                    else if (idx === session.selectedIndex) cls += " is-wrong";
+                    if (idx === q.answerIndex) cls += " correct";
+                    else if (idx === session.selectedIndex) cls += " wrong";
                   }
                   return `
                     <button type="button" class="${cls}" data-arcade-option="${idx}" ${
@@ -565,8 +565,8 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
     containerEl.innerHTML = `
       <div class="card">
         ${renderArcadeHud(session)}
-        <div class="quiz-stage-pane" style="margin-top:16px; text-align:center;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="quiz-board" style="margin-top:16px; text-align:center;">
+          <div style="display:flex; width:100%; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
             <span class="kicker">${note.clef.toUpperCase()} CLEF${note.isLedger ? " · LEDGER LINE!" : ""}</span>
             <button type="button" class="btn-chess-stone btn-sm" id="arcade-toggle-labels-btn">
               🏷️ Key Labels: ${session.showPianoLabels ? "ON" : "OFF"}
@@ -629,8 +629,8 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
   containerEl.innerHTML = `
     <div class="card">
       ${renderArcadeHud(session)}
-      <div class="quiz-split" style="margin-top:16px;">
-        <div class="quiz-stage-pane" style="text-align:center;">
+      <div class="quiz-two-pane" style="margin-top:16px;">
+        <div class="quiz-board" style="text-align:center;">
           <div class="kicker">RCM LEVEL 7 EAR PREP · ${escapeHtml(q.kind.toUpperCase())}</div>
           <div class="h2" style="margin-top:8px;">${escapeHtml(q.prompt)}</div>
           <div style="margin:20px 0 12px;">
@@ -638,14 +638,14 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
           </div>
           <div class="muted" style="font-size:0.86rem;">💡 Clue: ${escapeHtml(q.clue)}</div>
         </div>
-        <div class="quiz-answer-pane">
+        <div class="quiz-coach">
           <div class="quiz-options">
             ${q.options
               .map((opt, idx) => {
-                let cls = "quiz-option";
+                let cls = "option-btn";
                 if (session.answered) {
-                  if (idx === q.answerIndex) cls += " is-correct";
-                  else if (idx === session.selectedIndex) cls += " is-wrong";
+                  if (idx === q.answerIndex) cls += " correct";
+                  else if (idx === session.selectedIndex) cls += " wrong";
                 }
                 return `
                   <button type="button" class="${cls}" data-arcade-option="${idx}" ${
@@ -661,7 +661,7 @@ export function renderArcadeGame(containerEl, session, callbacks = {}) {
           ${
             session.answered
               ? `
-                <div class="trick-box" style="margin-top:12px;">
+                <div class="trick-note" style="margin-top:12px;">
                   <strong>${session.selectedIndex === q.answerIndex ? "✓ Golden Ear!" : "Keep Listening:"}</strong>
                   ${escapeHtml(q.explanation)}
                 </div>
