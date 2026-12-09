@@ -1,4 +1,5 @@
 import { renderKeySignatureSVG, renderNotesSVG } from "./notation.js";
+import { BATCH2_LESSONS } from "./lessonsDataBatch2.js";
 
 function notesSvg(clef, notes, harmonic = false) {
   return renderNotesSVG({ clef, notes, harmonic });
@@ -1356,6 +1357,11 @@ export const BATCH1_LESSONS = {
   },
 };
 
+export const ALL_LESSONS = {
+  ...BATCH1_LESSONS,
+  ...BATCH2_LESSONS,
+};
+
 export function getLessonForWeek(weekId) {
-  return BATCH1_LESSONS[weekId] || null;
+  return ALL_LESSONS[weekId] || null;
 }

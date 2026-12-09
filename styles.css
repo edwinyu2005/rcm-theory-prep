@@ -1237,6 +1237,20 @@ button, input, select {
   text-align: center;
 }
 
+.builder-phrase-box {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--card-soft);
+  border: 2px solid var(--card-border);
+}
+
+.builder-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media print {
   .no-print { display: none !important; }
   .workspace { padding: 0; }

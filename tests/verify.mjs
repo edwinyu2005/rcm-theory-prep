@@ -19,7 +19,8 @@ import {
   recordLessonStep,
   completeWeekLesson,
 } from "../js/planner.js";
-import { BATCH1_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
+import { BATCH1_LESSONS, ALL_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
+import { BATCH2_LESSONS } from "../js/lessonsDataBatch2.js";
 import {
   QUIZ_GAMES,
   generateQuizSet,
@@ -43,6 +44,7 @@ async function testSyntax() {
     "js/quizzes.js",
     "js/storage.js",
     "js/lessonsData.js",
+    "js/lessonsDataBatch2.js",
     "js/lessonPlayer.js",
     "js/app.js",
   ];
@@ -94,6 +96,33 @@ function testBatch1Lessons() {
   assert.ok(compRes.state.gamification.xp > 35, "Expected XP for lesson + tasks");
 
   console.log("✓ Batch 1 interactive lessons (Weeks 1–8) & Diagnostic Skip logic passed");
+
+  // Batch 2 checks (Weeks 9–20)
+  for (let i = 9; i <= 20; i++) {
+    const wId = `w${i}`;
+    const lesson = getLessonForWeek(wId);
+    assert.ok(lesson, `Missing Batch 2 lesson for ${wId}`);
+    assert.equal(lesson.levelTag, "Level 6");
+    assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 3, `Too few steps in ${wId}`);
+    const diag = lesson.steps.find((s) => s.type === "diagnostic");
+    assert.ok(diag && diag.questions.length >= 5, `Missing diagnostic questions in ${wId}`);
+    for (const q of diag.questions) {
+      assert.ok(Array.isArray(q.options) && q.options.length >= 2, `Missing options on ${q.id}`);
+      assert.ok(q.answerIndex >= 0 && q.answerIndex < q.options.length, `Invalid answerIndex on ${q.id}`);
+    }
+  }
+  assert.equal(Object.keys(BATCH2_LESSONS).length, 12);
+  assert.equal(Object.keys(ALL_LESSONS).length, 20);
+
+  const w18Builder = getLessonForWeek("w18").steps.find((s) => s.type === "melody_builder");
+  assert.ok(w18Builder && w18Builder.questionOptions.length >= 3 && w18Builder.answerOptions.length >= 3);
+
+  const l6Comp = completeWeekLesson(state, "w14", { diagnosticPct: 100, applyDiagnosticSkip: true });
+  assert.equal(l6Comp.state.gamification.lessonProgress.w14.completed, true);
+  assert.equal(l6Comp.skippedCount, 0, "Core Level 6 book tasks should not be auto-skipped");
+  assert.ok(l6Comp.state.gamification.xp >= 35, "Expected XP awarded for L6 lesson completion");
+
+  console.log("✓ Batch 2 Level 6 lessons (Weeks 9–20) & Melody Builder validated");
 }
 
 function testPlannerEngine() {

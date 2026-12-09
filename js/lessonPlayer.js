@@ -1,4 +1,4 @@
-import { renderInteractivePiano } from "./notation.js";
+import { renderInteractivePiano, renderNotesSVG } from "./notation.js";
 import {
   unlockAudio,
   playNote,
@@ -40,6 +40,8 @@ export function createLessonSession(lesson, weekNumber, savedProgress = null) {
     diagScore: 0,
     diagFinished: false,
     diagShowHint: false,
+    builderQIdx: 0,
+    builderAIdx: 0,
   };
 }
 
@@ -208,6 +210,77 @@ export function renderLessonPlayer(containerEl, session, state) {
       <p style="margin:0;">${escapeHtml(step.coachText)}</p>
       ${step.trick ? `<div class="trick-note">💡 <strong>Trick:</strong> ${escapeHtml(step.trick)}</div>` : ""}
     `;
+  } else if (step.type === "melody_builder") {
+    const qChoice = step.questionOptions[session.builderQIdx] || step.questionOptions[0];
+    const aChoice = step.answerOptions[session.builderAIdx] || step.answerOptions[0];
+    const bothGood = Boolean(qChoice.isGood && aChoice.isGood);
+
+    const qPreviewSvg = renderNotesSVG({ clef: "treble", notes: qChoice.notes, harmonic: false });
+    const aPreviewSvg = renderNotesSVG({ clef: "treble", notes: aChoice.notes, harmonic: false });
+
+    leftPaneHtml = `
+      <div class="builder-phrase-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <span class="pill pill-dark">Phrase 1 · Question (a)</span>
+          <span class="pill ${qChoice.isGood ? "pill-done" : "pill-amber"}">${qChoice.isGood ? "Half Cadence (V)" : "Check Ending"}</span>
+        </div>
+        <div class="muted" style="font-weight:800; margin-bottom:8px;">
+          Bars 1–2: <strong>${escapeHtml(step.openingLabel)}</strong> → Bars 3–4: <strong>${escapeHtml(qChoice.notesLabel)}</strong>
+        </div>
+        ${qPreviewSvg}
+      </div>
+
+      <div class="builder-phrase-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <span class="pill pill-dark">Phrase 2 · Answer (a')</span>
+          <span class="pill ${aChoice.isGood ? "pill-done" : "pill-amber"}">${aChoice.isGood ? "Authentic Cadence (I)" : "Check Ending"}</span>
+        </div>
+        <div class="muted" style="font-weight:800; margin-bottom:8px;">
+          Bars 5–6: <strong>${escapeHtml(step.openingLabel)}</strong> → Bars 7–8: <strong>${escapeHtml(aChoice.notesLabel)}</strong>
+        </div>
+        ${aPreviewSvg}
+      </div>
+
+      <button type="button" class="btn-chess-green btn-lg" id="builder-play-btn">🔊 Play My 8-Bar Parallel Period</button>
+    `;
+
+    rightPaneHtml = `
+      <span class="pill pill-dark" style="align-self:flex-start;">${escapeHtml(lesson.levelTag)} · Melody Builder</span>
+      <h2 class="h2">${escapeHtml(step.title)}</h2>
+      <p style="margin:0;">${escapeHtml(step.coachText)}</p>
+
+      <div>
+        <div style="font-weight:900; font-size:0.88rem; margin-bottom:6px;">1. Pick Question Ending (Bars 3–4):</div>
+        <div class="builder-choices">
+          ${step.questionOptions
+            .map(
+              (opt, idx) =>
+                `<button type="button" class="seg-pill ${idx === session.builderQIdx ? "active" : ""}" data-builder-q="${idx}">${escapeHtml(opt.label)}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="muted" style="font-size:0.82rem; margin-top:4px;">${escapeHtml(qChoice.feedback)}</div>
+      </div>
+
+      <div>
+        <div style="font-weight:900; font-size:0.88rem; margin-bottom:6px;">2. Pick Answer Ending (Bars 7–8):</div>
+        <div class="builder-choices">
+          ${step.answerOptions
+            .map(
+              (opt, idx) =>
+                `<button type="button" class="seg-pill ${idx === session.builderAIdx ? "active" : ""}" data-builder-a="${idx}">${escapeHtml(opt.label)}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="muted" style="font-size:0.82rem; margin-top:4px;">${escapeHtml(aChoice.feedback)}</div>
+      </div>
+
+      ${
+        bothGood
+          ? `<div class="celebrate-box">🎵 Smooth Parallel Period! Copy your favorite into Celebrate Theory L6 on paper.</div>`
+          : `<div class="trick-note">💡 ${escapeHtml(step.trick)}</div>`
+      }
+    `;
   } else if (step.type === "diagnostic") {
     const q = step.questions[session.diagIndex] || step.questions[0];
     const chosen = session.diagAnswers[q.id];
@@ -284,13 +357,15 @@ export function renderLessonPlayer(containerEl, session, state) {
 
     rightPaneHtml = `
       <span class="pill ${passed ? "pill-done" : "pill-amber"}" style="align-self:flex-start;">
-        ${passed ? "✓ Diagnostic Skip Unlocked" : "📖 Quick Book Patch Needed"}
+        ${passed ? (hasSkippable ? "✓ Diagnostic Skip Unlocked" : "✓ Level 6 Check Mastered") : "📖 Quick Book Patch Needed"}
       </span>
       <h2 class="h2">${escapeHtml(step.title)}</h2>
       <p style="margin:0;">
         ${
           passed
-            ? `You nailed the Week ${weekNumber} check! ${hasSkippable ? "Click below to finish this lesson and automatically skip the easy L3–L5 pages in your book." : "Click below to mark this lesson complete and earn +35 XP!"}`
+            ? hasSkippable
+              ? `You nailed the Week ${weekNumber} check! Click below to finish this lesson and automatically skip the easy L3–L5 pages in your book.`
+              : `Great job! Mark this lesson complete (+35 XP), then do a quick <em>Prove It in 6</em> check on paper in <strong>${escapeHtml(step.bookPointer)}</strong>.`
             : `Open <strong>${escapeHtml(step.bookPointer)}</strong> and do just 1–2 quick exercises on the items you missed (use the <em>Prove It in 6</em> rule!).`
         }
       </p>
@@ -476,6 +551,34 @@ export function handleLessonPlayerClick(
       session.activePulseIdx = -1;
       renderLessonPlayer(containerEl, session, state);
     }, pat.pulses.length * msPerBeat + 220);
+    return true;
+  }
+
+  const builderQBtn = e.target.closest("[data-builder-q]");
+  if (builderQBtn && step.type === "melody_builder") {
+    session.builderQIdx = Number(builderQBtn.dataset.builderQ);
+    renderLessonPlayer(containerEl, session, state);
+    return true;
+  }
+
+  const builderABtn = e.target.closest("[data-builder-a]");
+  if (builderABtn && step.type === "melody_builder") {
+    session.builderAIdx = Number(builderABtn.dataset.builderA);
+    renderLessonPlayer(containerEl, session, state);
+    return true;
+  }
+
+  if (e.target.id === "builder-play-btn" && step.type === "melody_builder") {
+    unlockAudio();
+    const qChoice = step.questionOptions[session.builderQIdx] || step.questionOptions[0];
+    const aChoice = step.answerOptions[session.builderAIdx] || step.answerOptions[0];
+    const fullPeriod = [
+      ...step.openingMotif,
+      ...qChoice.notes,
+      ...step.openingMotif,
+      ...aChoice.notes,
+    ];
+    playMelody(fullPeriod, 108);
     return true;
   }
 
