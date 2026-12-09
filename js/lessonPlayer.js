@@ -1,4 +1,5 @@
-import { renderInteractivePiano, renderNotesSVG } from "./notation.js";
+import { renderInteractivePiano, renderNotesSVG, renderKeySignatureSVG } from "./notation.js";
+import { WHEEL_SLICES, renderWheelSVG } from "./wheelOfFifths.js";
 import {
   unlockAudio,
   playNote,
@@ -42,6 +43,11 @@ export function createLessonSession(lesson, weekNumber, savedProgress = null) {
     diagShowHint: false,
     builderQIdx: 0,
     builderAIdx: 0,
+    wheelSelectedIdx: lesson.steps[startStep]?.initialIdx ?? 0,
+    wheelClef: "treble",
+    wheelChallengeIdx: 0,
+    wheelChallengeFeedback: null,
+    wheelFoundIdxs: [],
   };
 }
 
@@ -91,7 +97,88 @@ export function renderLessonPlayer(containerEl, session, state) {
   let leftPaneHtml = "";
   let rightPaneHtml = "";
 
-  if (step.type === "explorer") {
+  if (step.type === "wheel_lab") {
+    const isChallenge = step.mode === "challenge";
+    const slice = WHEEL_SLICES[session.wheelSelectedIdx] || WHEEL_SLICES[0];
+    const wheelSvg = renderWheelSVG({
+      selectedIdx: session.wheelSelectedIdx,
+      mode: step.mode,
+      foundIdxs: session.wheelFoundIdxs,
+    });
+
+    leftPaneHtml = `
+      <div style="width:100%; display:flex; justify-content:center;">${wheelSvg}</div>
+      <div class="wheel-controls">
+        ${
+          !isChallenge
+            ? `
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-step-left-btn">← +1 Flat</button>
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-spin-btn">🎲 Spin</button>
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-step-right-btn">+1 Sharp →</button>
+              <button type="button" class="btn-chess-green btn-sm" id="wheel-play-pair-btn">🔊 Hear Major &amp; Minor</button>
+            `
+            : `<div class="muted" style="font-weight:800;">Tap the matching slice directly on the wheel!</div>`
+        }
+      </div>
+    `;
+
+    if (isChallenge) {
+      const chIdx = session.wheelChallengeIdx;
+      const doneAll = chIdx >= step.challenges.length;
+      const ch = step.challenges[chIdx];
+      rightPaneHtml = `
+        <span class="pill pill-dark" style="align-self:flex-start;">${escapeHtml(lesson.levelTag)} · Wheel Quest ${Math.min(chIdx + 1, step.challenges.length)}/${step.challenges.length}</span>
+        <h2 class="h2">${escapeHtml(step.title)}</h2>
+        <p style="margin:0;">${escapeHtml(step.coachText)}</p>
+        ${
+          doneAll
+            ? `<div class="celebrate-box">🎉 All 5 Wheel Quests Cleared! Click <strong>Next Step →</strong> below for your Mastery Quiz.</div>`
+            : `
+              <div class="card-soft">
+                <div class="kicker">Find This Slice</div>
+                <div class="h2" style="margin-top:4px;">${escapeHtml(ch.prompt)}</div>
+                <div class="muted" style="margin-top:6px; font-size:0.84rem;">💡 ${escapeHtml(ch.hint)}</div>
+              </div>
+            `
+        }
+        ${
+          session.wheelChallengeFeedback
+            ? `<div class="trick-note" style="background:${session.wheelChallengeFeedback.ok ? "var(--green-soft)" : "var(--red-soft)"}; border-color:${session.wheelChallengeFeedback.ok ? "#86efac" : "#fca5a5"}; color:${session.wheelChallengeFeedback.ok ? "var(--green-ink)" : "#991b1b"};">${escapeHtml(session.wheelChallengeFeedback.text)}</div>`
+            : ""
+        }
+      `;
+    } else {
+      const keySigSvg = renderKeySignatureSVG({
+        clef: session.wheelClef,
+        sharps: slice.sharps,
+        flats: slice.idx === 6 ? 0 : slice.flats,
+      });
+
+      rightPaneHtml = `
+        <span class="pill pill-dark" style="align-self:flex-start;">${escapeHtml(lesson.levelTag)} · Interactive Clock</span>
+        <h2 class="h2">${escapeHtml(step.title)}</h2>
+        <p style="margin:0;">${escapeHtml(step.coachText)}</p>
+
+        <div class="card-soft">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <div>
+              <span class="pill pill-dark">${escapeHtml(slice.clockLabel)}</span>
+              <strong style="margin-left:6px; font-size:1.05rem;">${escapeHtml(slice.major)} / ${escapeHtml(slice.minor)}</strong>
+            </div>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="seg-pill ${session.wheelClef === "treble" ? "active" : ""}" style="min-height:30px; padding:3px 9px; font-size:0.74rem;" data-wheel-clef="treble">Treble</button>
+              <button type="button" class="seg-pill ${session.wheelClef === "bass" ? "active" : ""}" style="min-height:30px; padding:3px 9px; font-size:0.74rem;" data-wheel-clef="bass">Bass</button>
+            </div>
+          </div>
+          ${keySigSvg}
+          <div style="font-weight:800; font-size:0.86rem; margin-top:8px;">🔑 ${escapeHtml(slice.accidentalsText)}</div>
+          <div class="muted" style="font-size:0.84rem; margin-top:4px;">${escapeHtml(slice.storyTip)}</div>
+        </div>
+
+        ${step.trick ? `<div class="trick-note">💡 <strong>Shortcut:</strong> ${escapeHtml(step.trick)}</div>` : ""}
+      `;
+    }
+  } else if (step.type === "explorer") {
     const tab = step.tabs[session.explorerTabIdx] || step.tabs[0];
     leftPaneHtml = `
       <div class="explorer-tabs">
@@ -363,7 +450,9 @@ export function renderLessonPlayer(containerEl, session, state) {
       <p style="margin:0;">
         ${
           passed
-            ? hasSkippable
+            ? lesson.weekId === "wheel_of_fifths"
+              ? `Awesome! You mastered the Wheel of Fifths! Click below to claim <strong>+50 XP</strong> and unlock the <strong>🎡 Wheel Wizard</strong> trophy badge.`
+              : hasSkippable
               ? `You nailed the Week ${weekNumber} check! Click below to finish this lesson and automatically skip the easy L3–L5 pages in your book.`
               : `Great job! Mark this lesson complete (+35 XP), then do a quick <em>Prove It in 6</em> check on paper in <strong>${escapeHtml(step.bookPointer)}</strong>.`
             : `Open <strong>${escapeHtml(step.bookPointer)}</strong> and do just 1–2 quick exercises on the items you missed (use the <em>Prove It in 6</em> rule!).`
@@ -391,7 +480,7 @@ export function renderLessonPlayer(containerEl, session, state) {
     <div class="card" style="padding:16px 20px;">
       <div class="card-head">
         <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <button type="button" class="btn-chess-stone btn-sm" id="lesson-back-week-btn">← Back to Week ${weekNumber}</button>
+          <button type="button" class="btn-chess-stone btn-sm" id="lesson-back-week-btn">${weekNumber ? `← Back to Week ${weekNumber}` : "← Back"}</button>
           <span class="pill pill-dark">${escapeHtml(lesson.levelTag)}</span>
           <span style="font-weight:900;">${escapeHtml(lesson.title)}</span>
         </div>
@@ -421,7 +510,88 @@ export function renderLessonPlayer(containerEl, session, state) {
   // Mount interactive piano when step uses it
   const pianoMount = document.getElementById("lesson-piano-mount");
   if (pianoMount) {
-    if (step.type === "explorer") {
+    if (step.type === "wheel_lab") {
+    const isChallenge = step.mode === "challenge";
+    const slice = WHEEL_SLICES[session.wheelSelectedIdx] || WHEEL_SLICES[0];
+    const wheelSvg = renderWheelSVG({
+      selectedIdx: session.wheelSelectedIdx,
+      mode: step.mode,
+      foundIdxs: session.wheelFoundIdxs,
+    });
+
+    leftPaneHtml = `
+      <div style="width:100%; display:flex; justify-content:center;">${wheelSvg}</div>
+      <div class="wheel-controls">
+        ${
+          !isChallenge
+            ? `
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-step-left-btn">← +1 Flat</button>
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-spin-btn">🎲 Spin</button>
+              <button type="button" class="btn-chess-stone btn-sm" id="wheel-step-right-btn">+1 Sharp →</button>
+              <button type="button" class="btn-chess-green btn-sm" id="wheel-play-pair-btn">🔊 Hear Major &amp; Minor</button>
+            `
+            : `<div class="muted" style="font-weight:800;">Tap the matching slice directly on the wheel!</div>`
+        }
+      </div>
+    `;
+
+    if (isChallenge) {
+      const chIdx = session.wheelChallengeIdx;
+      const doneAll = chIdx >= step.challenges.length;
+      const ch = step.challenges[chIdx];
+      rightPaneHtml = `
+        <span class="pill pill-dark" style="align-self:flex-start;">${escapeHtml(lesson.levelTag)} · Wheel Quest ${Math.min(chIdx + 1, step.challenges.length)}/${step.challenges.length}</span>
+        <h2 class="h2">${escapeHtml(step.title)}</h2>
+        <p style="margin:0;">${escapeHtml(step.coachText)}</p>
+        ${
+          doneAll
+            ? `<div class="celebrate-box">🎉 All 5 Wheel Quests Cleared! Click <strong>Next Step →</strong> below for your Mastery Quiz.</div>`
+            : `
+              <div class="card-soft">
+                <div class="kicker">Find This Slice</div>
+                <div class="h2" style="margin-top:4px;">${escapeHtml(ch.prompt)}</div>
+                <div class="muted" style="margin-top:6px; font-size:0.84rem;">💡 ${escapeHtml(ch.hint)}</div>
+              </div>
+            `
+        }
+        ${
+          session.wheelChallengeFeedback
+            ? `<div class="trick-note" style="background:${session.wheelChallengeFeedback.ok ? "var(--green-soft)" : "var(--red-soft)"}; border-color:${session.wheelChallengeFeedback.ok ? "#86efac" : "#fca5a5"}; color:${session.wheelChallengeFeedback.ok ? "var(--green-ink)" : "#991b1b"};">${escapeHtml(session.wheelChallengeFeedback.text)}</div>`
+            : ""
+        }
+      `;
+    } else {
+      const keySigSvg = renderKeySignatureSVG({
+        clef: session.wheelClef,
+        sharps: slice.sharps,
+        flats: slice.idx === 6 ? 0 : slice.flats,
+      });
+
+      rightPaneHtml = `
+        <span class="pill pill-dark" style="align-self:flex-start;">${escapeHtml(lesson.levelTag)} · Interactive Clock</span>
+        <h2 class="h2">${escapeHtml(step.title)}</h2>
+        <p style="margin:0;">${escapeHtml(step.coachText)}</p>
+
+        <div class="card-soft">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <div>
+              <span class="pill pill-dark">${escapeHtml(slice.clockLabel)}</span>
+              <strong style="margin-left:6px; font-size:1.05rem;">${escapeHtml(slice.major)} / ${escapeHtml(slice.minor)}</strong>
+            </div>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="seg-pill ${session.wheelClef === "treble" ? "active" : ""}" style="min-height:30px; padding:3px 9px; font-size:0.74rem;" data-wheel-clef="treble">Treble</button>
+              <button type="button" class="seg-pill ${session.wheelClef === "bass" ? "active" : ""}" style="min-height:30px; padding:3px 9px; font-size:0.74rem;" data-wheel-clef="bass">Bass</button>
+            </div>
+          </div>
+          ${keySigSvg}
+          <div style="font-weight:800; font-size:0.86rem; margin-top:8px;">🔑 ${escapeHtml(slice.accidentalsText)}</div>
+          <div class="muted" style="font-size:0.84rem; margin-top:4px;">${escapeHtml(slice.storyTip)}</div>
+        </div>
+
+        ${step.trick ? `<div class="trick-note">💡 <strong>Shortcut:</strong> ${escapeHtml(step.trick)}</div>` : ""}
+      `;
+    }
+  } else if (step.type === "explorer") {
       const tab = step.tabs[session.explorerTabIdx] || step.tabs[0];
       renderInteractivePiano(pianoMount, {
         startMidi: 60,
@@ -481,6 +651,13 @@ export function handleLessonPlayerClick(
     session.stepIdx = Number(jumpStepBtn.dataset.lessonStep);
     session.explorerTabIdx = 0;
     session.rhythmPatternIdx = 0;
+    const nextStep = lesson.steps[session.stepIdx];
+    if (nextStep?.type === "wheel_lab") {
+      session.wheelSelectedIdx = nextStep.initialIdx ?? session.wheelSelectedIdx;
+      session.wheelChallengeIdx = 0;
+      session.wheelChallengeFeedback = null;
+      session.wheelFoundIdxs = [];
+    }
     onUpdateState(recordLessonStep(state, lesson.weekId, session.stepIdx), { render: false });
     renderLessonPlayer(containerEl, session, state);
     return true;
@@ -489,6 +666,10 @@ export function handleLessonPlayerClick(
   if (e.target.id === "lesson-prev-step-btn" && session.stepIdx > 0) {
     session.stepIdx--;
     session.explorerTabIdx = 0;
+    const prevStep = lesson.steps[session.stepIdx];
+    if (prevStep?.type === "wheel_lab" && prevStep.initialIdx !== undefined) {
+      session.wheelSelectedIdx = prevStep.initialIdx;
+    }
     onUpdateState(recordLessonStep(state, lesson.weekId, session.stepIdx), { render: false });
     renderLessonPlayer(containerEl, session, state);
     return true;
@@ -497,9 +678,98 @@ export function handleLessonPlayerClick(
   if (e.target.id === "lesson-next-step-btn" && session.stepIdx < lesson.steps.length - 1) {
     session.stepIdx++;
     session.explorerTabIdx = 0;
+    const nextStep = lesson.steps[session.stepIdx];
+    if (nextStep?.type === "wheel_lab") {
+      session.wheelSelectedIdx = nextStep.initialIdx ?? session.wheelSelectedIdx;
+      session.wheelChallengeIdx = 0;
+      session.wheelChallengeFeedback = null;
+      session.wheelFoundIdxs = [];
+    }
     onUpdateState(recordLessonStep(state, lesson.weekId, session.stepIdx), { render: false });
     renderLessonPlayer(containerEl, session, state);
     return true;
+  }
+
+  if (step.type === "wheel_lab") {
+    const wedge = e.target.closest("[data-wheel-slice]");
+    if (wedge) {
+      unlockAudio();
+      const idx = Number(wedge.dataset.wheelSlice);
+      const slice = WHEEL_SLICES[idx];
+      if (step.mode === "challenge") {
+        const ch = step.challenges[session.wheelChallengeIdx];
+        if (ch) {
+          if (idx === ch.targetIdx) {
+            playChime("correct");
+            playChord(slice.majorMidis, "blocked");
+            session.wheelFoundIdxs = Array.from(new Set([...session.wheelFoundIdxs, idx]));
+            session.wheelChallengeFeedback = {
+              ok: true,
+              text: `✅ Spot on! ${slice.clockLabel} is ${slice.major} (${slice.accidentalsText})!`,
+            };
+            session.wheelChallengeIdx++;
+          } else {
+            playChime("wrong");
+            session.wheelChallengeFeedback = {
+              ok: false,
+              text: `That's ${slice.clockLabel} (${slice.major}) — try again! (${ch.hint})`,
+            };
+          }
+          renderLessonPlayer(containerEl, session, state);
+        }
+      } else {
+        session.wheelSelectedIdx = idx;
+        if (step.mode === "twins") {
+          playChord(slice.majorMidis, "blocked");
+          setTimeout(() => playChord(slice.minorMidis, "blocked"), 900);
+        } else {
+          playChord(slice.majorMidis, "broken_then_blocked");
+        }
+        renderLessonPlayer(containerEl, session, state);
+      }
+      return true;
+    }
+
+    if (e.target.id === "wheel-step-left-btn") {
+      unlockAudio();
+      session.wheelSelectedIdx = (session.wheelSelectedIdx + 11) % 12;
+      playChord(WHEEL_SLICES[session.wheelSelectedIdx].majorMidis, "blocked");
+      renderLessonPlayer(containerEl, session, state);
+      return true;
+    }
+
+    if (e.target.id === "wheel-step-right-btn") {
+      unlockAudio();
+      session.wheelSelectedIdx = (session.wheelSelectedIdx + 1) % 12;
+      playChord(WHEEL_SLICES[session.wheelSelectedIdx].majorMidis, "blocked");
+      renderLessonPlayer(containerEl, session, state);
+      return true;
+    }
+
+    if (e.target.id === "wheel-spin-btn") {
+      unlockAudio();
+      let nextIdx = Math.floor(Math.random() * 12);
+      if (nextIdx === session.wheelSelectedIdx) nextIdx = (nextIdx + 3) % 12;
+      session.wheelSelectedIdx = nextIdx;
+      playChord(WHEEL_SLICES[nextIdx].majorMidis, "broken_then_blocked");
+      renderLessonPlayer(containerEl, session, state);
+      return true;
+    }
+
+    if (e.target.id === "wheel-play-pair-btn") {
+      unlockAudio();
+      const s = WHEEL_SLICES[session.wheelSelectedIdx] || WHEEL_SLICES[0];
+      playChord(s.majorMidis, "blocked");
+      setTimeout(() => playChord(s.minorMidis, "blocked"), 950);
+      return true;
+    }
+
+    const clefBtn = e.target.closest("[data-wheel-clef]");
+    if (clefBtn) {
+      session.wheelClef = clefBtn.dataset.wheelClef;
+      renderLessonPlayer(containerEl, session, state);
+      return true;
+    }
   }
 
   const expTabBtn = e.target.closest("[data-explorer-tab]");

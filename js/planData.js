@@ -17,6 +17,7 @@ export const BADGE_DEFS = [
   { id: "baroque_listener", name: "Baroque & Classical Ear", icon: "🎻", desc: "Complete both Bach & Mozart car listening tasks." },
   { id: "halfway_hero", name: "Halfway Hero", icon: "⛰️", desc: "Reach 50% completion on your 6-month theory plan." },
   { id: "sightreading_starter", name: "Steady Beat", icon: "👀", desc: "Complete 4 Four Star sight-reading/playback checkpoints." },
+  { id: "wheel_wizard", name: "Wheel Wizard", icon: "🎡", desc: "Master the interactive Wheel of Fifths session." },
   { id: "exam_ready", name: "Level 6 Exam Ready", icon: "🏆", desc: "Complete all 3 paper practice exams in Month 6." },
 ];
 

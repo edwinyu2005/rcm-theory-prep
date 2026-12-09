@@ -21,6 +21,7 @@ import {
 } from "../js/planner.js";
 import { BATCH1_LESSONS, ALL_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
 import { BATCH2_LESSONS } from "../js/lessonsDataBatch2.js";
+import { WHEEL_SLICES, renderWheelSVG } from "../js/wheelOfFifths.js";
 import {
   QUIZ_GAMES,
   generateQuizSet,
@@ -45,6 +46,7 @@ async function testSyntax() {
     "js/storage.js",
     "js/lessonsData.js",
     "js/lessonsDataBatch2.js",
+    "js/wheelOfFifths.js",
     "js/lessonPlayer.js",
     "js/app.js",
   ];
@@ -123,6 +125,91 @@ function testBatch1Lessons() {
   assert.ok(l6Comp.state.gamification.xp >= 35, "Expected XP awarded for L6 lesson completion");
 
   console.log("✓ Batch 2 Level 6 lessons (Weeks 9–20) & Melody Builder validated");
+}
+
+function testWheelOfFifths() {
+  assert.equal(WHEEL_SLICES.length, 12, "Expected 12 Wheel of Fifths slices");
+  const svg = renderWheelSVG({ selectedIdx: 3, mode: "clock", foundIdxs: [] });
+  assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"));
+  for (let i = 0; i < 12; i++) {
+    assert.ok(svg.includes(`data-wheel-slice="${i}"`), `Missing slice ${i}`);
+  }
+
+  // Verify 6 sharps & 6 flats render cleanly
+  assert.ok(renderKeySignatureSVG({ clef: "treble", sharps: 6 }).includes("<svg"));
+  assert.ok(renderKeySignatureSVG({ clef: "bass", flats: 6 }).includes("<svg"));
+
+  const wof = getLessonForWeek("wheel_of_fifths");
+  assert.ok(wof && wof.steps.length === 6);
+  assert.ok(wof.steps.some((s) => s.type === "wheel_lab" && s.mode === "challenge"));
+  const diag = wof.steps.find((s) => s.type === "diagnostic");
+  assert.ok(diag && diag.questions.length === 6);
+  for (const q of diag.questions) {
+    assert.ok(q.answerIndex >= 0 && q.answerIndex < q.options.length);
+  }
+
+  const state = createDefaultState("2026-12-07");
+  const doneRes = completeWeekLesson(state, "wheel_of_fifths", { diagnosticPct: 100 });
+  assert.equal(doneRes.state.gamification.lessonProgress.wheel_of_fifths.completed, true);
+  assert.equal(doneRes.state.gamification.xp, 50, "Expected +50 XP for Wheel of Fifths");
+  assert.ok(doneRes.state.gamification.badges.includes("wheel_wizard"), "Expected wheel_wizard badge");
+
+  console.log("✓ Wheel of Fifths SVG, 6-step masterclass, and Wheel Wizard badge passed");
+}
+
+async function testAppViewsSmoke() {
+  const appSrc = await fs.readFile(path.join(ROOT, "js/app.js"), "utf8");
+  const arcadeSlice = appSrc.slice(appSrc.indexOf("function renderArcadeView"), appSrc.indexOf("function startQuiz"));
+  const statusSlice = appSrc.slice(appSrc.indexOf("function renderStatusView"), appSrc.indexOf("// ---------- PARENT MODAL"));
+  assert.ok(!arcadeSlice.includes("weekLesson"), "renderArcadeView must not reference weekLesson");
+  assert.ok(!statusSlice.includes("weekLesson"), "renderStatusView must not reference weekLesson");
+
+  // Lightweight DOM stub so we can execute all 4 tabs + Wheel of Fifths render without ReferenceErrors
+  const elements = new Map();
+  const makeEl = (id) => {
+    const el = {
+      id,
+      innerHTML: "",
+      textContent: "",
+      className: "",
+      dataset: {},
+      classList: { toggle() {}, add() {}, remove() {} },
+    };
+    elements.set(id, el);
+    return el;
+  };
+  ["view-today", "view-plan", "view-arcade", "view-status", "sidebar-subtitle", "nav-roadmap-badge", "nav-vault-badge", "sidebar-xp", "mobile-xp", "mute-ico", "mute-label", "mobile-mute-btn", "sync-badge"].forEach(makeEl);
+
+  globalThis.__RCM_SKIP_AUTO_INIT__ = true;
+  globalThis.window = { scrollTo() {}, location: { protocol: "http:" } };
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  globalThis.document = {
+    getElementById: (id) => elements.get(id) || makeEl(id),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+
+  const appMod = await import("../js/app.js");
+  appMod.__setAppStateForTest(createDefaultState("2026-12-07"));
+
+  appMod.switchTab("today");
+  assert.ok(elements.get("view-today").innerHTML.includes("Start Week 1 Lesson"), "Today view failed to render");
+
+  appMod.switchTab("plan");
+  assert.ok(elements.get("view-plan").innerHTML.includes("The Wheel of Fifths"), "Roadmap view failed to render");
+
+  appMod.switchTab("arcade");
+  assert.ok(elements.get("view-arcade").innerHTML.includes("Play Quizzes"), "Play view failed to render");
+  assert.ok(elements.get("view-arcade").innerHTML.includes("Key Signature Sprint"), "Play games missing");
+
+  appMod.switchTab("status");
+  assert.ok(elements.get("view-status").innerHTML.includes("Monthly Theory Progress"), "Progress view failed to render");
+  assert.ok(elements.get("view-status").innerHTML.includes("Wheel Wizard"), "Progress badges missing");
+
+  appMod.startWeekLesson("wheel_of_fifths", "arcade");
+  assert.ok(elements.get("view-plan").innerHTML.includes("wheel-svg"), "Wheel of Fifths lab failed to render");
+
+  console.log("✓ 4-Tab DOM Render Smoke Test (Home, Roadmap, Play, Progress, Wheel Lab) passed");
 }
 
 function testPlannerEngine() {
@@ -302,6 +389,8 @@ async function main() {
   await testSyntax();
   testDefaultState();
   testBatch1Lessons();
+  testWheelOfFifths();
+  await testAppViewsSmoke();
   testPlannerEngine();
   testQuizzesAndVault();
   testNotationSVG();

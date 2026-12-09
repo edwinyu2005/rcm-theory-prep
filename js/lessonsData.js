@@ -1,5 +1,6 @@
 import { renderKeySignatureSVG, renderNotesSVG } from "./notation.js";
 import { BATCH2_LESSONS } from "./lessonsDataBatch2.js";
+import { WHEEL_OF_FIFTHS_LESSON } from "./wheelOfFifths.js";
 
 function notesSvg(clef, notes, harmonic = false) {
   return renderNotesSVG({ clef, notes, harmonic });
@@ -1362,6 +1363,10 @@ export const ALL_LESSONS = {
   ...BATCH2_LESSONS,
 };
 
+export const SPECIAL_LESSONS = {
+  wheel_of_fifths: WHEEL_OF_FIFTHS_LESSON,
+};
+
 export function getLessonForWeek(weekId) {
-  return ALL_LESSONS[weekId] || null;
+  return ALL_LESSONS[weekId] || SPECIAL_LESSONS[weekId] || null;
 }

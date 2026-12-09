@@ -128,6 +128,7 @@ const TREBLE_SHARP_STEPS = [
   noteToDiatonicStep("G", 5),
   noteToDiatonicStep("D", 5),
   noteToDiatonicStep("A", 4),
+  noteToDiatonicStep("E", 5),
 ];
 
 const TREBLE_FLAT_STEPS = [
@@ -136,6 +137,7 @@ const TREBLE_FLAT_STEPS = [
   noteToDiatonicStep("A", 4),
   noteToDiatonicStep("D", 5),
   noteToDiatonicStep("G", 4),
+  noteToDiatonicStep("C", 5),
 ];
 
 const BASS_SHARP_STEPS = [
@@ -144,6 +146,7 @@ const BASS_SHARP_STEPS = [
   noteToDiatonicStep("G", 3),
   noteToDiatonicStep("D", 3),
   noteToDiatonicStep("A", 2),
+  noteToDiatonicStep("E", 3),
 ];
 
 const BASS_FLAT_STEPS = [
@@ -152,10 +155,11 @@ const BASS_FLAT_STEPS = [
   noteToDiatonicStep("A", 2),
   noteToDiatonicStep("D", 3),
   noteToDiatonicStep("G", 2),
+  noteToDiatonicStep("C", 3),
 ];
 
 export function renderKeySignatureSVG({ clef = "treble", sharps = 0, flats = 0 } = {}) {
-  const width = 240;
+  const width = sharps >= 6 || flats >= 6 ? 256 : 240;
   const height = 128;
   let accSvg = "";
   const startX = 76;

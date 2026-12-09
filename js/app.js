@@ -55,6 +55,7 @@ let planTrackView = "theory"; // "theory" | "sr"
 let selectedMonthFilter = "current"; // "current" | "p1".."p6" | "all"
 let activeWeekId = null; // null = Roadmap list, string = focused Single-Week Mission View
 let activeLessonSession = null; // active Guided Lesson player session
+let lessonReturnTab = "plan";
 let parentEditMode = false;
 
 const openTrickIds = new Set();
@@ -173,16 +174,17 @@ function openWeekMission(weekId) {
   renderApp();
 }
 
-function startWeekLesson(weekId) {
+function startWeekLesson(weekId, returnTab = null) {
   const lesson = getLessonForWeek(weekId);
   if (!lesson) {
     openWeekMission(weekId);
     return;
   }
+  lessonReturnTab = returnTab || (activeTab === "arcade" ? "arcade" : "plan");
   const weekIdx = state.weeks.findIndex((w) => w.id === weekId);
-  const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : 1;
+  const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : null;
   const saved = state.gamification.lessonProgress?.[weekId] || null;
-  activeWeekId = weekId;
+  activeWeekId = weekIdx >= 0 ? weekId : null;
   activeLessonSession = createLessonSession(lesson, weekNumber, saved);
   activeTab = "plan";
   planTrackView = "theory";
@@ -192,7 +194,9 @@ function startWeekLesson(weekId) {
   document.querySelectorAll(".view").forEach((v) => {
     v.classList.toggle("active", v.id === "view-plan");
   });
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   renderApp();
 }
 
@@ -459,29 +463,6 @@ function renderPlanView() {
     const lessonSaved = state.gamification.lessonProgress?.[week.id];
 
     el.innerHTML = `
-      ${
-        weekLesson
-          ? `
-            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-              <div>
-                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
-                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
-                <div class="muted" style="margin-top:2px;">
-                  ${
-                    lessonSaved?.completed
-                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
-                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
-                  }
-                </div>
-              </div>
-              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
-                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
-              </button>
-            </div>
-          `
-          : ""
-      }
-
       <div class="card">
         <div class="card-head">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -691,7 +672,24 @@ function renderPlanView() {
     })
     .join("");
 
-  el.innerHTML = `${headerHtml}<div class="grid-2">${cardsHtml}</div>`;
+  const wofDone = Boolean(state.gamification.lessonProgress?.wheel_of_fifths?.completed);
+  const wofBannerHtml =
+    planTrackView === "theory"
+      ? `
+        <div class="special-banner">
+          <div>
+            <div class="kicker">Special Interactive Masterclass · +50 XP</div>
+            <div class="h2" style="margin-top:2px;">🎡 The Wheel of Fifths</div>
+            <div class="muted" style="margin-top:2px;">Tap the 12-hour Music Clock to see sharps, flats, relative minors &amp; play the Wheel Quest!</div>
+          </div>
+          <button type="button" class="${wofDone ? "btn-chess-stone" : "btn-chess-green"}" data-start-lesson="wheel_of_fifths">
+            ${wofDone ? "↻ Review Wheel ✓" : "▶ Open Wheel Lab"}
+          </button>
+        </div>
+      `
+      : "";
+
+  el.innerHTML = `${headerHtml}${wofBannerHtml}<div class="grid-2">${cardsHtml}</div>`;
 }
 
 // ---------- VIEW 3: PLAY (CHESS.COM PUZZLES-STYLE ARCADE) ----------
@@ -716,29 +714,18 @@ function renderArcadeView() {
 
   if (!quizSession) {
     const vaultCount = (state.gamification.mistakeVault || []).length;
+    const wofDone = Boolean(state.gamification.lessonProgress?.wheel_of_fifths?.completed);
     el.innerHTML = `
-      ${
-        weekLesson
-          ? `
-            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-              <div>
-                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
-                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
-                <div class="muted" style="margin-top:2px;">
-                  ${
-                    lessonSaved?.completed
-                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
-                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
-                  }
-                </div>
-              </div>
-              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
-                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
-              </button>
-            </div>
-          `
-          : ""
-      }
+      <div class="special-banner">
+        <div>
+          <div class="kicker">Interactive Toy &amp; Mini-Game · +50 XP</div>
+          <div class="h2" style="margin-top:2px;">🎡 Wheel of Fifths Masterclass</div>
+          <div class="muted" style="margin-top:2px;">Spin the 12-hour music clock, hear Major &amp; Minor twins, and beat 5 Wheel Quests!</div>
+        </div>
+        <button type="button" class="${wofDone ? "btn-chess-stone" : "btn-chess-green"}" data-start-lesson="wheel_of_fifths" data-return-tab="arcade">
+          ${wofDone ? "↻ Play Wheel Again ✓" : "▶ Open Wheel Lab"}
+        </button>
+      </div>
 
       <div class="card">
         <div class="card-head">
@@ -1035,84 +1022,17 @@ function renderStatusView() {
 
   el.innerHTML = `
     <div class="grid-3">
-      ${
-        weekLesson
-          ? `
-            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-              <div>
-                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
-                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
-                <div class="muted" style="margin-top:2px;">
-                  ${
-                    lessonSaved?.completed
-                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
-                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
-                  }
-                </div>
-              </div>
-              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
-                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
-              </button>
-            </div>
-          `
-          : ""
-      }
-
       <div class="card">
         <div class="kicker">6-Mo Theory</div>
         <div class="h1" style="margin-top:4px;">${pace.overallPct}%</div>
         <div class="muted">${pace.completedTasks}/${pace.totalTasks} tasks done</div>
       </div>
-      ${
-        weekLesson
-          ? `
-            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-              <div>
-                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
-                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
-                <div class="muted" style="margin-top:2px;">
-                  ${
-                    lessonSaved?.completed
-                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
-                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
-                  }
-                </div>
-              </div>
-              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
-                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
-              </button>
-            </div>
-          `
-          : ""
-      }
 
       <div class="card">
         <div class="kicker">12-Mo Sight-Reading</div>
         <div class="h1" style="margin-top:4px;">${pace.srProgress.pct}%</div>
         <div class="muted">${pace.srProgress.completed}/${pace.srProgress.total} Four Star sets</div>
       </div>
-      ${
-        weekLesson
-          ? `
-            <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-              <div>
-                <div class="kicker">${escapeHtml(weekLesson.levelTag)} · Built-In Interactive Lesson</div>
-                <div class="h2" style="margin-top:2px;">🎓 ${escapeHtml(weekLesson.title)}</div>
-                <div class="muted" style="margin-top:2px;">
-                  ${
-                    lessonSaved?.completed
-                      ? `Completed · Best Diagnostic: ${lessonSaved.diagnosticBestPct || 0}%`
-                      : `${weekLesson.steps.length} quick interactive steps (~8 min) + Diagnostic Skip`
-                  }
-                </div>
-              </div>
-              <button type="button" class="btn-chess-green" data-start-lesson="${week.id}">
-                ${lessonSaved?.completed ? "↻ Review Lesson" : "▶ Start Guided Lesson"}
-              </button>
-            </div>
-          `
-          : ""
-      }
 
       <div class="card">
         <div class="kicker">Current Rank</div>
@@ -1392,8 +1312,13 @@ function handleActionClick(e) {
         if (opts.render) renderPlanView();
       },
       onExitLesson: () => {
+        const retTab = lessonReturnTab;
         activeLessonSession = null;
-        renderApp();
+        if (retTab === "arcade") {
+          switchTab("arcade");
+        } else {
+          renderApp();
+        }
       },
       onToast: showToast,
     });
@@ -1403,7 +1328,7 @@ function handleActionClick(e) {
   const startLessonBtn = e.target.closest("[data-start-lesson]");
   if (startLessonBtn && !startLessonBtn.disabled) {
     unlockAudio();
-    startWeekLesson(startLessonBtn.dataset.startLesson);
+    startWeekLesson(startLessonBtn.dataset.startLesson, startLessonBtn.dataset.returnTab || null);
     return;
   }
 
@@ -1733,4 +1658,11 @@ async function init() {
   renderApp();
 }
 
-init();
+if (typeof window !== "undefined" && typeof document !== "undefined" && !globalThis.__RCM_SKIP_AUTO_INIT__) {
+  init();
+}
+
+export { switchTab, startWeekLesson, renderApp };
+export function __setAppStateForTest(mockState) {
+  state = mockState;
+}

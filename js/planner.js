@@ -205,6 +205,10 @@ export function evaluateBadges(state) {
   const srDone = next.srTrack.filter((s) => s.status === "done").length;
   if (srDone >= 4) earned.add("sightreading_starter");
 
+  if (next.gamification.lessonProgress?.wheel_of_fifths?.completed) {
+    earned.add("wheel_wizard");
+  }
+
   const newlyUnlocked = BADGE_DEFS.filter(
     (b) => earned.has(b.id) && !(state.gamification.badges || []).includes(b.id)
   );
@@ -485,7 +489,8 @@ export function completeWeekLesson(
   };
 
   if (firstCompletion) {
-    next.gamification.xp = (next.gamification.xp || 0) + 35;
+    const bonus = weekId === "wheel_of_fifths" ? 50 : 35;
+    next.gamification.xp = (next.gamification.xp || 0) + bonus;
   }
 
   // Mark built-in lesson/diagnostic tasks in this week as done
