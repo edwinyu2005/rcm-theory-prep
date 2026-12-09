@@ -5,6 +5,7 @@ import {
   renderKeySigAndNotesSVG,
 } from "./notation.js";
 import { WHEEL_SLICES, renderWheelSVG } from "./wheelOfFifths.js";
+import { getMasterpiecesForKey, getMasterpieceById } from "./keyMasterpieces.js";
 import {
   unlockAudio,
   playNote,
@@ -262,6 +263,34 @@ export function renderLessonPlayer(containerEl, session, state) {
           ${renderWheelMnemonicStrip(slice)}
           <div class="muted" style="font-size:0.84rem; margin-top:8px;">${escapeHtml(activeStory)}</div>
         </div>
+
+        ${(() => {
+          const pieces = getMasterpiecesForKey(slice.idx, selectedRing);
+          if (!pieces.length) return "";
+          return `
+            <div class="card-soft">
+              <div class="kicker" style="margin-bottom:8px;">🎼 Famous Piano Masterpieces in ${escapeHtml(activeTitle)}</div>
+              <div class="masterpiece-list">
+                ${pieces
+                  .map(
+                    (p) => `
+                      <div class="masterpiece-card">
+                        <div style="font-weight:900; font-size:0.92rem;">${escapeHtml(p.title)}</div>
+                        <div class="muted" style="font-size:0.76rem; font-weight:800;">${escapeHtml(p.composer)}</div>
+                        <div class="muted" style="font-size:0.82rem; margin-top:4px;">${escapeHtml(p.story)}</div>
+                        <div class="masterpiece-actions">
+                          <button type="button" class="btn-chess-green btn-sm" data-play-masterpiece="${p.id}">▶ Play Famous Bars</button>
+                          <a class="link-pill" href="${p.youtubeUrl}" target="_blank" rel="noopener noreferrer">🎬 YouTube ↗</a>
+                          <a class="link-pill" href="${p.storyUrl}" target="_blank" rel="noopener noreferrer">📖 Story ↗</a>
+                        </div>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+          `;
+        })()}
 
         ${step.trick ? `<div class="trick-note">💡 <strong>Shortcut:</strong> ${escapeHtml(step.trick)}</div>` : ""}
       `;
@@ -866,6 +895,17 @@ export function handleLessonPlayerClick(
     if (clefBtn) {
       session.wheelClef = clefBtn.dataset.wheelClef;
       renderLessonPlayer(containerEl, session, state);
+      return true;
+    }
+
+    const pieceBtn = e.target.closest("[data-play-masterpiece]");
+    if (pieceBtn) {
+      clearWheelTimers();
+      unlockAudio();
+      const piece = getMasterpieceById(pieceBtn.dataset.playMasterpiece);
+      if (piece) {
+        playMelody(piece.motif, piece.tempoBpm || 108);
+      }
       return true;
     }
   }

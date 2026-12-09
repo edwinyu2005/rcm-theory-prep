@@ -33,6 +33,7 @@ import {
 import { BATCH1_LESSONS, ALL_LESSONS, getLessonForWeek } from "../js/lessonsData.js";
 import { BATCH2_LESSONS } from "../js/lessonsDataBatch2.js";
 import { WHEEL_SLICES, renderWheelSVG } from "../js/wheelOfFifths.js";
+import { getMasterpiecesForKey, getMasterpieceById } from "../js/keyMasterpieces.js";
 import {
   QUIZ_GAMES,
   generateQuizSet,
@@ -62,6 +63,7 @@ async function testSyntax() {
     "js/lessonsData.js",
     "js/lessonsDataBatch2.js",
     "js/wheelOfFifths.js",
+    "js/keyMasterpieces.js",
     "js/lessonPlayer.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -190,7 +192,24 @@ function testWheelOfFifths() {
   assert.equal(doneRes.state.gamification.xp, 50, "Expected +50 XP for Wheel of Fifths");
   assert.ok(doneRes.state.gamification.badges.includes("wheel_wizard"), "Expected wheel_wizard badge");
 
-  console.log("✓ Wheel of Fifths SVG, 6-step masterclass, and Wheel Wizard badge passed");
+  // Validate all 24 keys (12 Major + 12 Minor) have >= 2 masterpieces with valid links & motifs
+  for (let i = 0; i < 12; i++) {
+    for (const ring of ["major", "minor"]) {
+      const list = getMasterpiecesForKey(i, ring);
+      assert.ok(list.length >= 2, `Missing masterpieces for ${i}:${ring}`);
+      for (const p of list) {
+        assert.ok(p.title && p.composer && p.story);
+        assert.ok(p.youtubeUrl.startsWith("https://"));
+        assert.ok(p.storyUrl.startsWith("https://"));
+        assert.ok(Array.isArray(p.motif) && p.motif.length >= 6);
+        assert.equal(getMasterpieceById(p.id).title, p.title);
+      }
+    }
+  }
+  const aMinorPieces = getMasterpiecesForKey(0, "minor");
+  assert.ok(aMinorPieces.some((p) => p.composer.includes("Mozart") && p.title.includes("310")));
+
+  console.log("✓ Wheel of Fifths SVG, 24-key Piano Masterpieces, 6-step masterclass, and Wheel Wizard badge passed");
 }
 
 async function testAppViewsSmoke() {
@@ -253,7 +272,10 @@ async function testAppViewsSmoke() {
   assert.ok(elements.get("view-status").innerHTML.includes("Wheel Wizard"), "Progress badges missing");
 
   appMod.startWeekLesson("wheel_of_fifths", "arcade");
-  assert.ok(elements.get("view-plan").innerHTML.includes("wheel-svg"), "Wheel of Fifths lab failed to render");
+  const wofHtml = elements.get("view-plan").innerHTML;
+  assert.ok(wofHtml.includes("wheel-svg"), "Wheel of Fifths lab failed to render");
+  assert.ok(wofHtml.includes("Famous Piano Masterpieces"), "Masterpieces section missing in Wheel lab");
+  assert.ok(wofHtml.includes("data-play-masterpiece"), "Masterpiece audio button missing");
 
   console.log("✓ 4-Tab DOM Render Smoke Test (Home, Roadmap, Play, Progress, Wheel Lab) passed");
 }
