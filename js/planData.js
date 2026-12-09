@@ -21,6 +21,11 @@ export const BADGE_DEFS = [
   { id: "rush_legend", name: "Rush Legend", icon: "⚡", desc: "Score 10+ in Theory Rush or 12+ in Note Speed Run." },
   { id: "golden_ears", name: "Golden Ears", icon: "🎧", desc: "Score 80%+ on Ear Battle or Interval Ear Dojo." },
   { id: "rhythm_pro", name: "Rhythm & Echo Pro", icon: "🥁", desc: "Score 80%+ on Rhythm Clapback or Melody Playback Lab." },
+  { id: "elo_1000", name: "Club Player", icon: "♟️", desc: "Reach 1000+ Theory Rating (Elo)." },
+  { id: "daily_streak_3", name: "Daily Tactician", icon: "🔥", desc: "Complete 3 Daily Tactics streaks or score 3/3 on a Daily!" },
+  { id: "rhythm_doctor", name: "Rhythm Surgeon", icon: "🩺", desc: "Score 80%+ in Rhythm Doctor." },
+  { id: "scale_climber", name: "Scale Master", icon: "🪜", desc: "Build 4+ scales in Scale Stepper." },
+  { id: "time_traveler", name: "Time Traveler", icon: "🕵️", desc: "Score 80%+ in Baroque vs. Classical Time Machine." },
   { id: "exam_ready", name: "Level 6 Exam Ready", icon: "🏆", desc: "Complete all 3 paper practice exams in Month 6." },
 ];
 
@@ -834,9 +839,15 @@ export function createDefaultState(startDateISO = getNextMondayISO()) {
     srTrack,
     gamification: {
       xp: 0,
+      elo: 800,
+      eloPeak: 800,
+      dailyStreak: 0,
+      lastDailyDate: null,
+      dailyBestScore: 0,
       badges: [],
       quizStats: {},
       arcadeStats: {},
+      labStats: {},
       mistakeVault: [],
       vaultClearedCount: 0,
       audioPlayedCount: 0,

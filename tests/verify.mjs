@@ -19,7 +19,14 @@ import {
   recordLessonStep,
   completeWeekLesson,
   recordArcadeResult,
+  recordDailyTacticsResult,
+  getEloTitle,
 } from "../js/planner.js";
+import {
+  generateDailyTactics,
+  createDailySession,
+} from "../js/dailyTactics.js";
+import { LAB_MODULES } from "../js/musicLab.js";
 import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
@@ -65,6 +72,8 @@ async function testSyntax() {
     "js/wheelOfFifths.js",
     "js/keyMasterpieces.js",
     "js/lessonPlayer.js",
+    "js/dailyTactics.js",
+    "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
     "js/app.js",
@@ -233,7 +242,7 @@ async function testAppViewsSmoke() {
     elements.set(id, el);
     return el;
   };
-  ["view-today", "view-plan", "view-arcade", "view-status", "sidebar-subtitle", "nav-roadmap-badge", "nav-vault-badge", "sidebar-xp", "mobile-xp", "mute-ico", "mute-label", "mobile-mute-btn", "sync-badge"].forEach(makeEl);
+  ["view-today", "view-plan", "view-arcade", "view-lab", "view-status", "sidebar-subtitle", "nav-roadmap-badge", "nav-vault-badge", "sidebar-xp", "sidebar-elo", "mobile-xp", "mute-ico", "mute-label", "mobile-mute-btn", "sync-badge"].forEach(makeEl);
 
   globalThis.__RCM_SKIP_AUTO_INIT__ = true;
   globalThis.window = { scrollTo() {}, location: { protocol: "http:" } };
@@ -248,7 +257,14 @@ async function testAppViewsSmoke() {
   appMod.__setAppStateForTest(createDefaultState("2026-12-07"));
 
   appMod.switchTab("today");
-  assert.ok(elements.get("view-today").innerHTML.includes("Start Week 1 Lesson"), "Today view failed to render");
+  const todayHtml = elements.get("view-today").innerHTML;
+  assert.ok(todayHtml.includes("Start Week 1 Lesson"), "Today view failed to render");
+  assert.ok(todayHtml.includes("Daily 3-Puzzle Tactics"), "Daily Tactics banner missing");
+
+  appMod.switchTab("lab");
+  const labHtml = elements.get("view-lab").innerHTML;
+  assert.ok(labHtml.includes("Music Lab"), "Music Lab view failed to render");
+  assert.ok(labHtml.includes("Rhythm Doctor"), "Lab modules missing");
 
   appMod.switchTab("plan");
   assert.ok(elements.get("view-plan").innerHTML.includes("The Wheel of Fifths"), "Roadmap view failed to render");
@@ -537,6 +553,32 @@ async function testNewArcadeGames() {
   console.log("✓ New Arcade Games (All 6 modes, L3-L7 filtering, Interval Dojo, Rhythm Clapback, Melody Playback & badges) passed");
 }
 
+async function testDailyTacticsAndElo() {
+  assert.equal(LAB_MODULES.length, 4);
+  const d1 = generateDailyTactics("2026-12-08", 800);
+  const d2 = generateDailyTactics("2026-12-08", 800);
+  assert.equal(d1.length, 3);
+  assert.equal(d1[0].id, d2[0].id, "Daily tactics must be date-deterministic");
+  assert.equal(d1[0].tier, "L3-L5");
+
+  const dL6 = generateDailyTactics("2026-12-08", 1020);
+  assert.equal(dL6[0].tier, "L6", "High Elo should unlock L6 Daily Tactics tier");
+
+  let st = createDefaultState("2026-12-07");
+  assert.equal(st.gamification.elo, 800);
+  assert.equal(getEloTitle(800).title, "Pawn Pianist");
+  assert.equal(getEloTitle(1520).title, "Theory GM");
+
+  const session = createDailySession("2026-12-08", 800);
+  assert.equal(session.puzzles.length, 3);
+  const res = recordDailyTacticsResult(st, { dateISO: "2026-12-08", correct: 3, total: 3 });
+  assert.ok(res.state.gamification.elo > 800);
+  assert.equal(res.state.gamification.dailyStreak, 1);
+  assert.ok(res.state.gamification.badges.includes("daily_streak_3"));
+
+  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics & Music Lab shell passed");
+}
+
 async function main() {
   await testSyntax();
   testDefaultState();
@@ -547,6 +589,7 @@ async function main() {
   testQuizzesAndVault();
   testNotationSVG();
   await testNewArcadeGames();
+  await testDailyTacticsAndElo();
   await testLiveServer();
   console.log("\nALL TESTS PASSED!");
 }

@@ -1,0 +1,114 @@
+export const LAB_MODULES = [
+  {
+    id: "rhythm_doctor",
+    title: "Rhythm Doctor",
+    icon: "🩺",
+    badge: "3/4, 4/4, 6/8 & 9/8",
+    desc: "Fix broken measures by snapping in the exact missing rest — hear your repaired bar play back!",
+  },
+  {
+    id: "scale_stepper",
+    title: "Scale Stepper",
+    icon: "🪜",
+    badge: "Major & Harmonic Minor",
+    desc: "Climb scales on the piano! Spot the sneaky #7 Leading-Tone Boost in Harmonic Minor.",
+  },
+  {
+    id: "soundtrack_builder",
+    title: "Movie Soundtrack Builder",
+    icon: "🎬",
+    badge: "Chords & Cadences",
+    desc: "Compose 4-scene movie trailers with Major, Minor, V7 Cliffhanger, and Dim7 Villain pads!",
+  },
+  {
+    id: "time_machine",
+    title: "Time Machine: Baroque vs Classical",
+    icon: "🕵️",
+    badge: "RCM L6 History",
+    desc: "Hear authentic era clips and solve quirky clues about Bach, Mozart, and Chopin!",
+  },
+];
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function createLabSession(labId, state = null) {
+  const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
+  return {
+    labId: meta.id,
+    title: meta.title,
+    icon: meta.icon,
+    ready: false,
+  };
+}
+
+export function renderLabView(containerEl, activeLabSession, state, callbacks = {}) {
+  if (!containerEl) return;
+
+  if (!activeLabSession) {
+    const labStats = state.gamification.labStats || {};
+    containerEl.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="kicker">Creative &amp; Detective Workshop</div>
+            <h1 class="h1" style="margin-top:2px;">🧪 Music Lab</h1>
+            <div class="muted">Build scales, fix broken measures, score mini movie trailers &amp; travel back to Bach &amp; Mozart!</div>
+          </div>
+          <span class="elo-pill">♟️ Rating ${state.gamification.elo || 800}</span>
+        </div>
+      </div>
+
+      <div class="lab-grid">
+        ${LAB_MODULES.map((m) => {
+          const st = labStats[m.id];
+          const bestTxt =
+            m.id === "scale_stepper" || m.id === "soundtrack_builder"
+              ? st
+                ? `Best ${st.bestScore}`
+                : ""
+              : st
+              ? `Best ${st.bestPct}%`
+              : "";
+          return `
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <span class="pill pill-planned">${escapeHtml(m.badge)}</span>
+                  ${bestTxt ? `<span class="pill pill-done">${escapeHtml(bestTxt)}</span>` : ""}
+                </div>
+                <div class="h2" style="margin-top:10px;">${m.icon} ${escapeHtml(m.title)}</div>
+                <div class="muted" style="margin-top:4px;">${escapeHtml(m.desc)}</div>
+              </div>
+              <button type="button" class="btn-chess-green" data-start-lab="${m.id}">Open ${escapeHtml(m.title)} →</button>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+    return;
+  }
+
+  containerEl.innerHTML = `
+    <div class="card" style="text-align:center; padding:32px 20px;">
+      <div style="font-size:2.6rem;">${activeLabSession.icon}</div>
+      <h2 class="h1" style="margin:8px 0;">${escapeHtml(activeLabSession.title)}</h2>
+      <div class="muted" style="margin-bottom:18px;">Opening module...</div>
+      <button type="button" class="btn-chess-stone" id="lab-exit-btn">← Back to Music Lab</button>
+    </div>
+  `;
+}
+
+export function handleLabClick(target, containerEl, session, state, callbacks = {}) {
+  if (!target || !session) return false;
+  if (target.id === "lab-exit-btn") {
+    callbacks.onExit?.();
+    return true;
+  }
+  return false;
+}

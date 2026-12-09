@@ -220,6 +220,17 @@ export function evaluateBadges(state) {
     earned.add("rhythm_pro");
   }
 
+  const elo = next.gamification.elo || 800;
+  const eloPeak = next.gamification.eloPeak || elo;
+  if (Math.max(elo, eloPeak) >= 1000) earned.add("elo_1000");
+  if ((next.gamification.dailyStreak || 0) >= 3 || (next.gamification.dailyBestScore || 0) >= 3) {
+    earned.add("daily_streak_3");
+  }
+  const labStats = next.gamification.labStats || {};
+  if ((labStats.rhythm_doctor?.bestPct || 0) >= 80) earned.add("rhythm_doctor");
+  if ((labStats.scale_stepper?.bestScore || 0) >= 4) earned.add("scale_climber");
+  if ((labStats.time_machine?.bestPct || 0) >= 80) earned.add("time_traveler");
+
   const newlyUnlocked = BADGE_DEFS.filter(
     (b) => earned.has(b.id) && !(state.gamification.badges || []).includes(b.id)
   );
@@ -563,6 +574,9 @@ export function recordArcadeResult(
   };
 
   next.gamification.xp = (next.gamification.xp || 0) + Math.max(0, xpEarned);
+  const eloDelta = normalizedPct >= 80 || score >= 10 ? 12 : score > 0 ? 4 : 0;
+  next.gamification.elo = Math.max(600, Math.min(2200, (next.gamification.elo || 800) + eloDelta));
+  next.gamification.eloPeak = Math.max(next.gamification.eloPeak || 800, next.gamification.elo);
   const evalRes = evaluateBadges(next);
 
   return {
@@ -571,5 +585,88 @@ export function recordArcadeResult(
     isNewBest,
     prevBestScore: prev.bestScore || 0,
     xpEarned: Math.max(0, xpEarned),
+    eloDelta,
+  };
+}
+
+export function getEloTitle(elo = 800) {
+  if (elo >= 1500) return { title: "Theory GM", icon: "👑" };
+  if (elo >= 1350) return { title: "Grand Queen", icon: "♛" };
+  if (elo >= 1200) return { title: "Rook Tactician", icon: "♜" };
+  if (elo >= 1050) return { title: "Bishop Scholar", icon: "♝" };
+  if (elo >= 900) return { title: "Knight Pianist", icon: "♞" };
+  return { title: "Pawn Pianist", icon: "♟️" };
+}
+
+export function applyEloDelta(state, delta = 0) {
+  const next = cloneState(state);
+  const cur = typeof next.gamification.elo === "number" ? next.gamification.elo : 800;
+  const updated = Math.max(600, Math.min(2200, cur + delta));
+  next.gamification.elo = updated;
+  next.gamification.eloPeak = Math.max(next.gamification.eloPeak || 800, updated);
+  return evaluateBadges(next);
+}
+
+export function recordDailyTacticsResult(state, { dateISO, correct = 0, total = 3 } = {}) {
+  const next = cloneState(state);
+  const alreadyToday = dateISO && next.gamification.lastDailyDate === dateISO;
+  if (!alreadyToday) {
+    const yesterday = dateISO ? addDaysISO(dateISO, -1) : null;
+    if (yesterday && next.gamification.lastDailyDate === yesterday) {
+      next.gamification.dailyStreak = (next.gamification.dailyStreak || 0) + 1;
+    } else {
+      next.gamification.dailyStreak = 1;
+    }
+    if (dateISO) next.gamification.lastDailyDate = dateISO;
+  }
+
+  next.gamification.dailyBestScore = Math.max(next.gamification.dailyBestScore || 0, correct);
+  const xpEarned = alreadyToday ? 5 : correct * 10 + (correct === total ? 15 : 0);
+  const eloDelta = alreadyToday ? 2 : correct >= 3 ? 18 : correct === 2 ? 10 : correct === 1 ? 4 : -4;
+  next.gamification.xp = (next.gamification.xp || 0) + xpEarned;
+
+  const eloRes = applyEloDelta(next, eloDelta);
+  return {
+    state: eloRes.state,
+    newlyUnlocked: eloRes.newlyUnlocked,
+    xpEarned,
+    eloDelta,
+    alreadyToday,
+  };
+}
+
+export function recordLabResult(
+  state,
+  labId,
+  { score = 0, total = 0, pct = 0, xpEarned = 0, eloDelta = 0 } = {}
+) {
+  const next = cloneState(state);
+  next.gamification.labStats = next.gamification.labStats || {};
+  const prev = next.gamification.labStats[labId] || {
+    attempts: 0,
+    bestScore: 0,
+    bestPct: 0,
+    lastScore: 0,
+  };
+  const normalizedPct =
+    pct > 0 ? pct : total > 0 ? Math.round((score / total) * 100) : 0;
+
+  next.gamification.labStats[labId] = {
+    attempts: prev.attempts + 1,
+    bestScore: Math.max(prev.bestScore || 0, score),
+    bestPct: Math.max(prev.bestPct || 0, normalizedPct),
+    lastScore: score,
+    lastPlayedAt: new Date().toISOString(),
+  };
+
+  next.gamification.xp = (next.gamification.xp || 0) + Math.max(0, xpEarned);
+  const actualEloDelta = eloDelta || (normalizedPct >= 80 || score >= 4 ? 12 : 5);
+  const eloRes = applyEloDelta(next, actualEloDelta);
+
+  return {
+    state: eloRes.state,
+    newlyUnlocked: eloRes.newlyUnlocked,
+    xpEarned: Math.max(0, xpEarned),
+    eloDelta: actualEloDelta,
   };
 }

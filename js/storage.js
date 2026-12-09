@@ -47,7 +47,13 @@ function normalizeState(raw) {
     gamification: {
       ...fallback.gamification,
       ...raw.gamification,
+      elo: typeof raw.gamification.elo === "number" ? raw.gamification.elo : 800,
+      eloPeak: typeof raw.gamification.eloPeak === "number" ? raw.gamification.eloPeak : Math.max(800, raw.gamification.elo || 800),
+      dailyStreak: raw.gamification.dailyStreak || 0,
+      lastDailyDate: raw.gamification.lastDailyDate || null,
+      dailyBestScore: raw.gamification.dailyBestScore || 0,
       arcadeStats: raw.gamification.arcadeStats || {},
+      labStats: raw.gamification.labStats || {},
       lessonProgress: raw.gamification.lessonProgress || {},
     },
   };

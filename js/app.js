@@ -16,7 +16,20 @@ import {
   deleteTask,
   rebalancePlanToTargetDate,
   evaluateBadges,
+  getEloTitle,
 } from "./planner.js";
+import {
+  createDailySession,
+  renderDailyBanner,
+  renderDailyRunner,
+  handleDailyClick,
+  playDailyAudio,
+} from "./dailyTactics.js";
+import {
+  createLabSession,
+  renderLabView,
+  handleLabClick,
+} from "./musicLab.js";
 import {
   unlockAudio,
   setMuted,
@@ -79,6 +92,8 @@ let timerIntervalId = null;
 // Active Quiz Runner state
 let quizSession = null;
 let arcadeSession = null;
+let dailySession = null;
+let activeLabSession = null;
 let selectedLevelMode = "All";
 
 function todayISO() {
@@ -140,6 +155,11 @@ function updateChrome() {
   const sidebarXp = document.getElementById("sidebar-xp");
   if (sidebarXp) sidebarXp.textContent = `★ ${state.gamification.xp || 0} XP`;
 
+  const elo = state.gamification.elo || 800;
+  const eloRank = getEloTitle(elo);
+  const sidebarElo = document.getElementById("sidebar-elo");
+  if (sidebarElo) sidebarElo.textContent = `${eloRank.icon} ${elo}`;
+
   const mobileXp = document.getElementById("mobile-xp");
   if (mobileXp) mobileXp.textContent = `★ ${state.gamification.xp || 0}`;
 
@@ -157,6 +177,9 @@ function updateChrome() {
 
 function switchTab(tabName) {
   activeTab = tabName;
+  if (tabName !== "today") {
+    dailySession = null;
+  }
   if (tabName !== "plan") {
     activeWeekId = null;
     activeLessonSession = null;
@@ -164,6 +187,9 @@ function switchTab(tabName) {
   if (tabName !== "arcade") {
     cleanupArcadeTimers();
     arcadeSession = null;
+  }
+  if (tabName !== "lab") {
+    activeLabSession = null;
   }
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
@@ -350,6 +376,8 @@ function renderTodayView() {
         }
       </div>
     </section>
+
+    ${dailySession ? renderDailyRunner(dailySession, state) : renderDailyBanner(state, today)}
 
     <!-- 2 Clean Doorway Cards -->
     <section class="grid-2">
@@ -1133,10 +1161,25 @@ function renderStatusView() {
   const el = document.getElementById("view-status");
   const pace = computePaceStatus(state, todayISO());
   const levelInfo = getPlayerLevel(state.gamification.xp || 0);
+  const elo = state.gamification.elo || 800;
+  const eloPeak = state.gamification.eloPeak || elo;
+  const eloRank = getEloTitle(elo);
   const earnedSet = new Set(state.gamification.badges || []);
 
   el.innerHTML = `
-    <div class="grid-3">
+    <div class="grid-2">
+      <div class="card">
+        <div class="kicker">Theory Rating (Chess.com Elo)</div>
+        <div class="h1" style="margin-top:4px;">${eloRank.icon} ${elo}</div>
+        <div class="muted">${escapeHtml(eloRank.title)} · Peak ${eloPeak} · 🔥 ${state.gamification.dailyStreak || 0}-day daily streak</div>
+      </div>
+
+      <div class="card">
+        <div class="kicker">Current Rank</div>
+        <div class="h2" style="margin-top:6px;">${levelInfo.current.badge} ${escapeHtml(levelInfo.current.title)}</div>
+        <div class="muted">${state.gamification.xp || 0} XP total</div>
+      </div>
+
       <div class="card">
         <div class="kicker">6-Mo Theory</div>
         <div class="h1" style="margin-top:4px;">${pace.overallPct}%</div>
@@ -1147,12 +1190,6 @@ function renderStatusView() {
         <div class="kicker">12-Mo Sight-Reading</div>
         <div class="h1" style="margin-top:4px;">${pace.srProgress.pct}%</div>
         <div class="muted">${pace.srProgress.completed}/${pace.srProgress.total} Four Star sets</div>
-      </div>
-
-      <div class="card">
-        <div class="kicker">Current Rank</div>
-        <div class="h2" style="margin-top:6px;">${levelInfo.current.badge} ${escapeHtml(levelInfo.current.title)}</div>
-        <div class="muted">${state.gamification.xp || 0} XP</div>
       </div>
     </div>
 
@@ -1397,6 +1434,32 @@ function toggleFocusTimer() {
   renderTodayView();
 }
 
+function getLabCallbacks() {
+  return {
+    onExit: () => {
+      activeLabSession = null;
+      renderLabTabView();
+    },
+    onReplay: (labId) => {
+      activeLabSession = createLabSession(labId, state);
+      renderLabTabView();
+    },
+    onUpdateState: (nextState, opts = {}) => {
+      commitState(nextState, { render: opts.render !== false });
+    },
+    onRender: () => {
+      renderLabTabView();
+    },
+    onToast: showToast,
+  };
+}
+
+function renderLabTabView() {
+  const el = document.getElementById("view-lab");
+  if (!el) return;
+  renderLabView(el, activeLabSession, state, getLabCallbacks());
+}
+
 // ---------- RENDER & EVENTS ----------
 function renderApp() {
   if (!state) return;
@@ -1405,6 +1468,7 @@ function renderApp() {
   if (activeTab === "today") renderTodayView();
   else if (activeTab === "plan") renderPlanView();
   else if (activeTab === "arcade") renderArcadeView();
+  else if (activeTab === "lab") renderLabTabView();
   else if (activeTab === "status") renderStatusView();
 }
 
@@ -1444,6 +1508,48 @@ function handleActionClick(e) {
     const arcadeEl = document.getElementById("view-arcade");
     const handled = handleArcadeGameClick(e.target, arcadeEl, arcadeSession, getArcadeCallbacks());
     if (handled) return;
+  }
+
+  if (activeTab === "today" && dailySession) {
+    const handled = handleDailyClick(e.target, dailySession, state, {
+      onUpdateState: (nextState, opts = {}) => {
+        if (opts.render === false) {
+          state = saveState(nextState);
+          updateChrome();
+        } else {
+          commitState(nextState);
+        }
+      },
+      onRender: () => renderTodayView(),
+      onExit: () => {
+        dailySession = null;
+        renderTodayView();
+      },
+      onToast: showToast,
+    });
+    if (handled) return;
+  }
+
+  if (e.target.id === "start-daily-tactics-btn") {
+    unlockAudio();
+    dailySession = createDailySession(todayISO(), state.gamification.elo || 800);
+    renderTodayView();
+    if (dailySession.puzzles?.[0]?.audio) playDailyAudio(dailySession.puzzles[0]);
+    return;
+  }
+
+  if (activeTab === "lab" && activeLabSession) {
+    const labEl = document.getElementById("view-lab");
+    const handled = handleLabClick(e.target, labEl, activeLabSession, state, getLabCallbacks());
+    if (handled) return;
+  }
+
+  const startLabBtn = e.target.closest("[data-start-lab]");
+  if (startLabBtn) {
+    unlockAudio();
+    activeLabSession = createLabSession(startLabBtn.dataset.startLab, state);
+    renderLabTabView();
+    return;
   }
 
   const startLessonBtn = e.target.closest("[data-start-lesson]");

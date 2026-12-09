@@ -38,6 +38,9 @@
             <span class="nav-item-left"><span class="nav-ico">🎮</span><span>Play</span></span>
             <span id="nav-vault-badge" class="nav-pill nav-pill-amber hidden">0</span>
           </button>
+          <button type="button" class="nav-item" data-tab="lab">
+            <span class="nav-item-left"><span class="nav-ico">🧪</span><span>Lab</span></span>
+          </button>
           <button type="button" class="nav-item" data-tab="status">
             <span class="nav-item-left"><span class="nav-ico">🏆</span><span>Progress</span></span>
           </button>
@@ -48,6 +51,10 @@
         <div class="score-box">
           <span class="score-label">Score</span>
           <span id="sidebar-xp" class="score-value">★ 0 XP</span>
+        </div>
+        <div class="score-box" style="margin-top:6px;">
+          <span class="score-label">Rating</span>
+          <span id="sidebar-elo" class="score-value">♟️ 800</span>
         </div>
         <button type="button" id="mute-btn" class="util-btn">
           <span id="mute-ico">🔊</span>
@@ -82,6 +89,7 @@
         <section id="view-today" class="view active"></section>
         <section id="view-plan" class="view"></section>
         <section id="view-arcade" class="view"></section>
+        <section id="view-lab" class="view"></section>
         <section id="view-status" class="view"></section>
       </div>
     </main>
@@ -99,6 +107,10 @@
       <button type="button" class="dock-btn" data-tab="arcade">
         <span class="dock-ico">🎮</span>
         <span>Play</span>
+      </button>
+      <button type="button" class="dock-btn" data-tab="lab">
+        <span class="dock-ico">🧪</span>
+        <span>Lab</span>
       </button>
       <button type="button" class="dock-btn" data-tab="status">
         <span class="dock-ico">🏆</span>
