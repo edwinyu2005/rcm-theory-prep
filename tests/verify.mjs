@@ -27,6 +27,7 @@ import {
   createDailySession,
 } from "../js/dailyTactics.js";
 import { LAB_MODULES } from "../js/musicLab.js";
+import { RHYTHM_DOCTOR_PUZZLES, createRhythmDoctorSession } from "../js/labRhythmDoctor.js";
 import {
   ARCADE_GAMES,
   generateNoteSpeedQuestion,
@@ -73,6 +74,7 @@ async function testSyntax() {
     "js/keyMasterpieces.js",
     "js/lessonPlayer.js",
     "js/dailyTactics.js",
+    "js/labRhythmDoctor.js",
     "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -576,7 +578,17 @@ async function testDailyTacticsAndElo() {
   assert.equal(res.state.gamification.dailyStreak, 1);
   assert.ok(res.state.gamification.badges.includes("daily_streak_3"));
 
-  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics & Music Lab shell passed");
+  // Rhythm Doctor beat math & session verification
+  assert.equal(RHYTHM_DOCTOR_PUZZLES.length, 12);
+  for (const p of RHYTHM_DOCTOR_PUZZLES) {
+    const beforeSum = p.beforeEvents.reduce((s, e) => s + e.beats, 0);
+    const afterSum = p.afterEvents.reduce((s, e) => s + e.beats, 0);
+    assert.equal(beforeSum + p.gapBeats + afterSum, p.totalBeats, `Beat sum mismatch on ${p.id}`);
+  }
+  const rdSess = createRhythmDoctorSession();
+  assert.equal(rdSess.rounds.length, 6);
+
+  console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics, Rhythm Doctor & Music Lab shell passed");
 }
 
 async function main() {

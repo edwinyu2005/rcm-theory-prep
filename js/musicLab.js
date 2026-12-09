@@ -1,3 +1,10 @@
+import {
+  createRhythmDoctorSession,
+  renderRhythmDoctor,
+  handleRhythmDoctorClick,
+  playDoctorMeasure,
+} from "./labRhythmDoctor.js";
+
 export const LAB_MODULES = [
   {
     id: "rhythm_doctor",
@@ -37,17 +44,23 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
-export function createLabSession(labId, state = null) {
+export function createLabSession(labId) {
+  if (labId === "rhythm_doctor") {
+    const s = createRhythmDoctorSession();
+    if (typeof window !== "undefined") {
+      playDoctorMeasure(s.rounds[0]);
+    }
+    return s;
+  }
   const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
   return {
     labId: meta.id,
     title: meta.title,
     icon: meta.icon,
-    ready: false,
   };
 }
 
-export function renderLabView(containerEl, activeLabSession, state, callbacks = {}) {
+export function renderLabView(containerEl, activeLabSession, state) {
   if (!containerEl) return;
 
   if (!activeLabSession) {
@@ -94,6 +107,11 @@ export function renderLabView(containerEl, activeLabSession, state, callbacks = 
     return;
   }
 
+  if (activeLabSession.labId === "rhythm_doctor") {
+    renderRhythmDoctor(containerEl, activeLabSession);
+    return;
+  }
+
   containerEl.innerHTML = `
     <div class="card" style="text-align:center; padding:32px 20px;">
       <div style="font-size:2.6rem;">${activeLabSession.icon}</div>
@@ -109,6 +127,9 @@ export function handleLabClick(target, containerEl, session, state, callbacks = 
   if (target.id === "lab-exit-btn") {
     callbacks.onExit?.();
     return true;
+  }
+  if (session.labId === "rhythm_doctor") {
+    return handleRhythmDoctorClick(target, containerEl, session, state, callbacks);
   }
   return false;
 }

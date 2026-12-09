@@ -1606,6 +1606,48 @@ button, input, select {
   }
 }
 
+.measure-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background: var(--card-soft);
+  border: 2px solid var(--card-border);
+  width: 100%;
+}
+
+.measure-chip {
+  min-width: 44px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px solid var(--card-border);
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+
+.measure-gap {
+  min-width: 76px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px dashed var(--red);
+  background: var(--red-soft);
+  color: #991b1b;
+  font-weight: 900;
+  font-size: 0.95rem;
+}
+
+.measure-gap.is-fixed {
+  border-style: solid;
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-ink);
+  font-size: 1.3rem;
+}
+
 @media print {
   .no-print { display: none !important; }
   .workspace { padding: 0; }
