@@ -38,8 +38,14 @@
             <span class="nav-item-left"><span class="nav-ico">🎮</span><span>Play</span></span>
             <span id="nav-vault-badge" class="nav-pill nav-pill-amber hidden">0</span>
           </button>
+          <button type="button" class="nav-item" data-tab="wheel">
+            <span class="nav-item-left"><span class="nav-ico">🎡</span><span>Wheel</span></span>
+          </button>
           <button type="button" class="nav-item" data-tab="lab">
             <span class="nav-item-left"><span class="nav-ico">🧪</span><span>Lab</span></span>
+          </button>
+          <button type="button" class="nav-item" data-tab="exam">
+            <span class="nav-item-left"><span class="nav-ico">📝</span><span>Mock Exam</span></span>
           </button>
           <button type="button" class="nav-item" data-tab="status">
             <span class="nav-item-left"><span class="nav-ico">🏆</span><span>Progress</span></span>
@@ -48,14 +54,15 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="score-box">
+        <div id="sidebar-daily-practice" class="sidebar-daily-box"></div>
+        <button type="button" class="score-box score-box-btn" data-tab="status" title="View all Score (XP) &amp; Rating (Elo) ranks">
           <span class="score-label">Score</span>
           <span id="sidebar-xp" class="score-value">★ 0 XP</span>
-        </div>
-        <div class="score-box" style="margin-top:6px;">
+        </button>
+        <button type="button" class="score-box score-box-btn" style="margin-top:6px;" data-tab="status" title="View all Score (XP) &amp; Rating (Elo) ranks">
           <span class="score-label">Rating</span>
           <span id="sidebar-elo" class="score-value">♟️ 800</span>
-        </div>
+        </button>
         <button type="button" id="mute-btn" class="util-btn">
           <span id="mute-ico">🔊</span>
           <span id="mute-label">Sound On</span>
@@ -89,7 +96,9 @@
         <section id="view-today" class="view active"></section>
         <section id="view-plan" class="view"></section>
         <section id="view-arcade" class="view"></section>
+        <section id="view-wheel" class="view"></section>
         <section id="view-lab" class="view"></section>
+        <section id="view-exam" class="view"></section>
         <section id="view-status" class="view"></section>
       </div>
     </main>
@@ -108,13 +117,21 @@
         <span class="dock-ico">🎮</span>
         <span>Play</span>
       </button>
+      <button type="button" class="dock-btn" data-tab="wheel">
+        <span class="dock-ico">🎡</span>
+        <span>Wheel</span>
+      </button>
       <button type="button" class="dock-btn" data-tab="lab">
         <span class="dock-ico">🧪</span>
         <span>Lab</span>
       </button>
+      <button type="button" class="dock-btn" data-tab="exam">
+        <span class="dock-ico">📝</span>
+        <span>Exam</span>
+      </button>
       <button type="button" class="dock-btn" data-tab="status">
         <span class="dock-ico">🏆</span>
-        <span>Progress</span>
+        <span>Rank</span>
       </button>
     </nav>
   </div>

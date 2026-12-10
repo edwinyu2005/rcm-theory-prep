@@ -271,7 +271,7 @@ async function testAppViewsSmoke() {
     elements.set(id, el);
     return el;
   };
-  ["view-today", "view-plan", "view-arcade", "view-lab", "view-status", "sidebar-subtitle", "nav-roadmap-badge", "nav-vault-badge", "sidebar-xp", "sidebar-elo", "mobile-xp", "mute-ico", "mute-label", "mobile-mute-btn", "sync-badge"].forEach(makeEl);
+  ["view-today", "view-plan", "view-arcade", "view-wheel", "view-lab", "view-exam", "view-status", "sidebar-subtitle", "sidebar-daily-practice", "nav-roadmap-badge", "nav-vault-badge", "sidebar-xp", "sidebar-elo", "mobile-xp", "mute-ico", "mute-label", "mobile-mute-btn", "sync-badge"].forEach(makeEl);
 
   globalThis.__RCM_SKIP_AUTO_INIT__ = true;
   globalThis.window = { scrollTo() {}, location: { protocol: "http:" } };
@@ -289,18 +289,36 @@ async function testAppViewsSmoke() {
   const todayHtml = elements.get("view-today").innerHTML;
   assert.ok(todayHtml.includes("Start Week 1 Lesson"), "Today view failed to render");
   assert.ok(todayHtml.includes("Daily 3-Puzzle Tactics"), "Daily Tactics banner missing");
+  assert.ok(!todayHtml.includes("focus-timer-display"), "Focus timer should be in left sidebar, not Home");
+  assert.ok(!todayHtml.includes("Sight-Reading &amp; Playback"), "Sight-reading should be in left sidebar, not Home");
+
+  const sidebarDailyHtml = elements.get("sidebar-daily-practice").innerHTML;
+  assert.ok(sidebarDailyHtml.includes("sidebar-timer-display"), "Sidebar timer missing");
+  assert.ok(sidebarDailyHtml.includes("Sight-Reading"), "Sidebar Sight-Reading card missing");
+
+  appMod.switchTab("wheel");
+  const wheelTabHtml = elements.get("view-wheel").innerHTML;
+  assert.ok(wheelTabHtml.includes("wheel-svg"), "Dedicated Wheel tab failed to render");
+  assert.ok(wheelTabHtml.includes("Famous Piano Masterpieces"), "Masterpieces missing on Wheel tab");
+
+  appMod.switchTab("exam");
+  const examTabHtml = elements.get("view-exam").innerHTML;
+  assert.ok(examTabHtml.includes("RCM Level 6 Online Mock Exams"), "Dedicated Mock Exam tab failed to render");
 
   appMod.switchTab("lab");
   const labHtml = elements.get("view-lab").innerHTML;
   assert.ok(labHtml.includes("Music Lab"), "Music Lab view failed to render");
-  assert.ok(labHtml.includes("RCM Level 6 Online Mock Exams"), "Mock Exams banner missing in Lab");
+  assert.ok(!labHtml.includes("RCM Level 6 Online Mock Exams"), "Mock Exams banner should only live in Exam tab");
   assert.ok(labHtml.includes("Rhythm Doctor"), "Lab modules missing");
 
   appMod.switchTab("plan");
-  assert.ok(elements.get("view-plan").innerHTML.includes("The Wheel of Fifths"), "Roadmap view failed to render");
+  const planHtml = elements.get("view-plan").innerHTML;
+  assert.ok(planHtml.includes("Roadmap"), "Roadmap view failed to render");
+  assert.ok(!planHtml.includes("The Wheel of Fifths"), "Wheel of Fifths should not appear inside Roadmap");
 
   appMod.switchTab("arcade");
   const arcadeHtml = elements.get("view-arcade").innerHTML;
+  assert.ok(arcadeHtml.includes("Wheel of Fifths"), "Play tab should retain Wheel of Fifths link");
   assert.ok(arcadeHtml.includes("Arcade Games"), "Play Arcade Games section missing");
   assert.ok(arcadeHtml.includes("Level 6"), "Level 6 selector missing");
   assert.ok(arcadeHtml.includes("Level 7"), "Level 7 selector missing");
@@ -314,8 +332,11 @@ async function testAppViewsSmoke() {
   assert.ok(arcadeHtml.includes("Key Signature Sprint"), "Play games missing");
 
   appMod.switchTab("status");
-  assert.ok(elements.get("view-status").innerHTML.includes("Monthly Theory Progress"), "Progress view failed to render");
-  assert.ok(elements.get("view-status").innerHTML.includes("Wheel Wizard"), "Progress badges missing");
+  const statusHtml = elements.get("view-status").innerHTML;
+  assert.ok(statusHtml.includes("Monthly Theory Progress"), "Progress view failed to render");
+  assert.ok(statusHtml.includes("Wheel Wizard"), "Progress badges missing");
+  assert.ok(statusHtml.includes("How Score &amp; Rating Work"), "Score & Rating guide missing on Progress");
+  assert.ok(statusHtml.includes("Pawn Pianist") && statusHtml.includes("Theory GM"), "Elo ladder missing on Progress");
 
   appMod.startWeekLesson("wheel_of_fifths", "arcade");
   const wofHtml = elements.get("view-plan").innerHTML;

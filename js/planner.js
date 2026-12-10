@@ -592,13 +592,21 @@ export function recordArcadeResult(
   };
 }
 
+export const ELO_RANKS = [
+  { minElo: 0, title: "Pawn Pianist", icon: "♟️", desc: "Starting rank (600–899)" },
+  { minElo: 900, title: "Knight Pianist", icon: "♞", desc: "Jumping into L3–L5 mastery (900–1049)" },
+  { minElo: 1050, title: "Bishop Scholar", icon: "♝", desc: "Sharp eyes on intervals & keys (1050–1199)" },
+  { minElo: 1200, title: "Rook Tactician", icon: "♜", desc: "Strong Level 6 readiness (1200–1349)" },
+  { minElo: 1350, title: "Grand Queen", icon: "♛", desc: "High Honours L6 & L7 ear command (1350–1499)" },
+  { minElo: 1500, title: "Theory GM", icon: "👑", desc: "Grandmaster of L6 Theory & L7 Ear (1500+)" },
+];
+
 export function getEloTitle(elo = 800) {
-  if (elo >= 1500) return { title: "Theory GM", icon: "👑" };
-  if (elo >= 1350) return { title: "Grand Queen", icon: "♛" };
-  if (elo >= 1200) return { title: "Rook Tactician", icon: "♜" };
-  if (elo >= 1050) return { title: "Bishop Scholar", icon: "♝" };
-  if (elo >= 900) return { title: "Knight Pianist", icon: "♞" };
-  return { title: "Pawn Pianist", icon: "♟️" };
+  let matched = ELO_RANKS[0];
+  for (const r of ELO_RANKS) {
+    if (elo >= r.minElo) matched = r;
+  }
+  return { title: matched.title, icon: matched.icon, minElo: matched.minElo };
 }
 
 export function applyEloDelta(state, delta = 0) {

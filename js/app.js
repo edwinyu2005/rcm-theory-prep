@@ -1,4 +1,4 @@
-import { PHASES, BADGE_DEFS, createDefaultState, getNextMondayISO } from "./planData.js";
+import { PHASES, BADGE_DEFS, PLAYER_LEVELS, createDefaultState, getNextMondayISO } from "./planData.js";
 import {
   computePaceStatus,
   getCurrentWeekIndex,
@@ -16,8 +16,16 @@ import {
   deleteTask,
   rebalancePlanToTargetDate,
   evaluateBadges,
+  ELO_RANKS,
   getEloTitle,
 } from "./planner.js";
+import {
+  createMockExamSession,
+  renderMockExam,
+  handleMockExamClick,
+  handleMockExamChange,
+  cleanupMockExamTimers,
+} from "./mockExamRunner.js";
 import {
   createDailySession,
   renderDailyBanner,
@@ -96,6 +104,8 @@ let quizSession = null;
 let arcadeSession = null;
 let dailySession = null;
 let activeLabSession = null;
+let wheelSession = null;
+let mockExamSession = null;
 let selectedLevelMode = "All";
 
 function todayISO() {
@@ -175,6 +185,49 @@ function updateChrome() {
   // Keep player level info fresh in title
   const brandSub = document.getElementById("sidebar-subtitle");
   if (brandSub) brandSub.textContent = `${levelInfo.current.badge} ${state.settings.studentName}`;
+
+  renderSidebarDailyPractice();
+}
+
+function renderSidebarDailyPractice() {
+  const box = document.getElementById("sidebar-daily-practice");
+  if (!box || !state) return;
+  const weekday = getWeekdayFocus();
+  const mins = String(Math.floor(timerSecondsLeft / 60)).padStart(2, "0");
+  const secs = String(timerSecondsLeft % 60).padStart(2, "0");
+  const nextSr = state.srTrack.find((s) => s.status !== "done");
+
+  box.innerHTML = `
+    <div class="sidebar-mini-card">
+      <div class="sidebar-mini-head">
+        <span>⏱️ ${escapeHtml(weekday.day)} Focus</span>
+        <span class="sidebar-mini-timer" id="sidebar-timer-display">${mins}:${secs}</span>
+      </div>
+      <div class="sidebar-mini-actions">
+        <button type="button" class="sidebar-mini-btn" data-timer-set="300">5m</button>
+        <button type="button" class="sidebar-mini-btn" data-timer-set="600">10m</button>
+        <button type="button" class="sidebar-mini-btn is-green" id="timer-toggle-btn">${timerIntervalId ? "Pause" : "▶"}</button>
+        <button type="button" class="sidebar-mini-btn" id="timer-reset-btn" aria-label="Reset timer">↺</button>
+      </div>
+    </div>
+
+    <div class="sidebar-mini-card">
+      <div class="sidebar-mini-head">
+        <span>🎹 Sight-Reading</span>
+      </div>
+      ${
+        nextSr
+          ? `
+            <div style="margin-top:4px; color:#c3c2bf; line-height:1.25;">${escapeHtml(nextSr.title)}</div>
+            <div class="sidebar-mini-actions">
+              <button type="button" class="sidebar-mini-btn is-green" data-action="toggle-sr" data-sr="${nextSr.id}">✓ Done</button>
+              <button type="button" class="sidebar-mini-btn" id="home-open-sr-btn">Track →</button>
+            </div>
+          `
+          : `<div style="margin-top:4px; color:#86efac;">All 18 Four Star sets ✓</div>`
+      }
+    </div>
+  `;
 }
 
 function switchTab(tabName) {
@@ -190,9 +243,16 @@ function switchTab(tabName) {
     cleanupArcadeTimers();
     arcadeSession = null;
   }
+  if (tabName !== "wheel") {
+    wheelSession = null;
+  }
   if (tabName !== "lab") {
     cleanupLabTimers();
     activeLabSession = null;
+  }
+  if (tabName !== "exam") {
+    cleanupMockExamTimers();
+    mockExamSession = null;
   }
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
@@ -227,8 +287,11 @@ function startWeekLesson(weekId, returnTab = null) {
   }
   cleanupArcadeTimers();
   cleanupLabTimers();
+  cleanupMockExamTimers();
   arcadeSession = null;
   activeLabSession = null;
+  wheelSession = null;
+  mockExamSession = null;
   lessonReturnTab = returnTab || (activeTab === "arcade" ? "arcade" : "plan");
   const weekIdx = state.weeks.findIndex((w) => w.id === weekId);
   const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : null;
@@ -335,15 +398,12 @@ function renderTodayView() {
     ? `Continue Week ${currentWeek.weekNumber} (${weekDone}/${weekTasks.length} Done) →`
     : `Open Week ${currentWeek.weekNumber} Checklist →`;
 
-  const nextSr = state.srTrack.find((s) => s.status !== "done");
-  const vaultCount = (state.gamification.mistakeVault || []).length;
-  const weekday = getWeekdayFocus();
-  const mins = String(Math.floor(timerSecondsLeft / 60)).padStart(2, "0");
-  const secs = String(timerSecondsLeft % 60).padStart(2, "0");
-
   // 3-week preview window centered around current week
   const startPreview = Math.max(0, Math.min(state.weeks.length - 3, pace.currentWeekIndex - 1));
   const previewWeeks = state.weeks.slice(startPreview, startPreview + 3);
+  const vaultCount = (state.gamification.mistakeVault || []).length;
+  const mockHist = state.gamification.mockExamHistory || [];
+  const bestMock = mockHist.reduce((best, m) => Math.max(best, m.pct || 0), 0);
 
   el.innerHTML = `
     <!-- Calm White Hero Card with ONE Dominant Green CTA -->
@@ -389,51 +449,30 @@ function renderTodayView() {
       <button type="button" class="doorway-card" data-tab="arcade">
         <div class="doorway-icon">🎮</div>
         <div>
-          <div class="h2">Play Theory Quizzes</div>
+          <div class="h2">Play Games &amp; Quizzes</div>
           <div class="muted" style="margin-top:3px;">
             ${
               vaultCount > 0
-                ? `${vaultCount} mistake${vaultCount === 1 ? "" : "s"} waiting in Mistake Vault, plus 6 quick games.`
-                : "6 short games: Key Sigs, Rule of 9, Cadences, Rhythm & Echo Piano."
+                ? `${vaultCount} mistake${vaultCount === 1 ? "" : "s"} in Mistake Vault, plus Theory Rush &amp; Ear Battle.`
+                : "Theory Rush, Note Speed Run, Interval Dojo, Rhythm Clapback &amp; Echo Piano."
             }
           </div>
         </div>
       </button>
 
-      <div class="doorway-card" style="cursor:default;">
-        <div class="doorway-icon sky">🎹</div>
-        <div style="flex:1; min-width:0;">
-          <div class="h2">Sight-Reading &amp; Playback</div>
-          ${
-            nextSr
-              ? `
-                <div class="muted" style="margin-top:3px;">Next: <strong>${escapeHtml(nextSr.title)}</strong> (${escapeHtml(nextSr.period)})</div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-                  <button type="button" class="btn-chess-stone btn-sm" data-action="toggle-sr" data-sr="${nextSr.id}">✓ Mark Done</button>
-                  <button type="button" class="link-btn" id="home-open-sr-btn">View 12-Mo Track →</button>
-                </div>
-              `
-              : `<div class="muted" style="margin-top:3px;">All 18 Four Star sets complete!</div>`
-          }
-        </div>
-      </div>
-    </section>
-
-    <!-- Compact 10-Min Focus Timer Strip -->
-    <section class="card">
-      <div class="timer-strip">
+      <button type="button" class="doorway-card" data-tab="exam">
+        <div class="doorway-icon sky">📝</div>
         <div>
-          <div class="kicker">${weekday.day}'s Focus · ${escapeHtml(weekday.label)}</div>
-          <div class="timer-digits" id="focus-timer-display">${mins}:${secs}</div>
+          <div class="h2">RCM L6 Mock Exams</div>
+          <div class="muted" style="margin-top:3px;">
+            ${
+              mockHist.length > 0
+                ? `Best Mock Score: ${bestMock}% · Practice 15m Mini or 60m Full Exams!`
+                : "Try the 15-min Mini Mock or full 60-min 100-mark digital exam."
+            }
+          </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="300">5m</button>
-          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="600">10m</button>
-          <button type="button" class="btn-chess-stone btn-sm" data-timer-set="900">15m</button>
-          <button type="button" class="btn-chess-green btn-sm" id="timer-toggle-btn">${timerIntervalId ? "Pause" : "Start Timer"}</button>
-          <button type="button" class="btn-chess-stone btn-sm" id="timer-reset-btn">Reset</button>
-        </div>
-      </div>
+      </button>
     </section>
 
     <!-- Calm 3-Week Path Snapshot -->
@@ -723,24 +762,7 @@ function renderPlanView() {
     })
     .join("");
 
-  const wofDone = Boolean(state.gamification.lessonProgress?.wheel_of_fifths?.completed);
-  const wofBannerHtml =
-    planTrackView === "theory"
-      ? `
-        <div class="special-banner">
-          <div>
-            <div class="kicker">Special Interactive Masterclass · +50 XP</div>
-            <div class="h2" style="margin-top:2px;">🎡 The Wheel of Fifths</div>
-            <div class="muted" style="margin-top:2px;">Tap the 12-hour Music Clock to see sharps, flats, relative minors &amp; play the Wheel Quest!</div>
-          </div>
-          <button type="button" class="${wofDone ? "btn-chess-stone" : "btn-chess-green"}" data-start-lesson="wheel_of_fifths">
-            ${wofDone ? "↻ Review Wheel ✓" : "▶ Open Wheel Lab"}
-          </button>
-        </div>
-      `
-      : "";
-
-  el.innerHTML = `${headerHtml}${wofBannerHtml}<div class="grid-2">${cardsHtml}</div>`;
+  el.innerHTML = `${headerHtml}<div class="grid-2">${cardsHtml}</div>`;
 }
 
 // ---------- VIEW 3: PLAY (CHESS.COM PUZZLES-STYLE ARCADE) ----------
@@ -830,8 +852,8 @@ function renderArcadeView() {
           <div class="h2" style="margin-top:2px;">🎡 Wheel of Fifths Masterclass</div>
           <div class="muted" style="margin-top:2px;">Spin the 12-hour music clock, hear Major &amp; Minor twins, and beat 5 Wheel Quests!</div>
         </div>
-        <button type="button" class="${wofDone ? "btn-chess-stone" : "btn-chess-green"}" data-start-lesson="wheel_of_fifths" data-return-tab="arcade">
-          ${wofDone ? "↻ Play Wheel Again ✓" : "▶ Open Wheel Lab"}
+        <button type="button" class="${wofDone ? "btn-chess-stone" : "btn-chess-green"}" data-tab="wheel">
+          ${wofDone ? "↻ Open Wheel Tab ✓" : "▶ Open Wheel Tab →"}
         </button>
       </div>
 
@@ -1201,7 +1223,7 @@ function renderStatusView() {
     <div class="card">
       <div class="card-head" style="margin-bottom:10px;">
         <h2 class="h2">📝 RCM L6 Online Mock Exams</h2>
-        <button type="button" class="link-btn" data-tab="lab">Open Mock Exams →</button>
+        <button type="button" class="link-btn" data-tab="exam">Open Mock Exams →</button>
       </div>
       ${
         (state.gamification.mockExamHistory || []).length > 0
@@ -1219,8 +1241,48 @@ function renderStatusView() {
                 )
                 .join("")}
             </div>`
-          : `<div class="muted">No mock exams completed yet — try the 15-min Mini Mock inside the <strong>🧪 Lab</strong> tab!</div>`
+          : `<div class="muted">No mock exams completed yet — try the 15-min Mini Mock in the <strong>📝 Mock Exam</strong> tab!</div>`
       }
+    </div>
+
+    <div class="card">
+      <h2 class="h2" style="margin-bottom:6px;">📈 How Score &amp; Rating Work (All Levels)</h2>
+      <div class="muted" style="margin-bottom:14px;">
+        <strong>Score (★ XP)</strong> rewards effort — every completed lesson, quiz, or game adds XP and never goes down.
+        <strong>Rating (♟️ Elo)</strong> is your Chess.com-style skill rating starting at <strong>800</strong> — solving Daily Tactics, Mock Exams, and scoring 80%+ in Arcade/Labs boosts your chess title!
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="kicker" style="margin-bottom:8px;">★ Score (XP) Levels</div>
+          <div class="rank-ladder-list">
+            ${PLAYER_LEVELS.map((lvl) => {
+              const isCur = lvl.title === levelInfo.current.title;
+              const unlocked = (state.gamification.xp || 0) >= lvl.minXp;
+              return `
+                <div class="rank-row ${isCur ? "is-current" : unlocked ? "is-unlocked" : ""}">
+                  <span>${lvl.badge} ${escapeHtml(lvl.title)}</span>
+                  <span class="muted">${lvl.minXp}+ XP</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+        <div>
+          <div class="kicker" style="margin-bottom:8px;">♟️ Theory Rating (Elo) Chess Titles</div>
+          <div class="rank-ladder-list">
+            ${ELO_RANKS.map((r) => {
+              const isCur = r.title === eloRank.title;
+              const unlocked = elo >= r.minElo;
+              return `
+                <div class="rank-row ${isCur ? "is-current" : unlocked ? "is-unlocked" : ""}">
+                  <span>${r.icon} ${escapeHtml(r.title)}</span>
+                  <span class="muted">${r.minElo === 0 ? "Under 900" : `${r.minElo}+ Elo`}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -1434,7 +1496,7 @@ function openBreakWeekModal() {
 
 // ---------- FOCUS TIMER ----------
 function updateTimerDisplay() {
-  const disp = document.getElementById("focus-timer-display");
+  const disp = document.getElementById("sidebar-timer-display");
   if (!disp) return;
   const mins = String(Math.floor(timerSecondsLeft / 60)).padStart(2, "0");
   const secs = String(timerSecondsLeft % 60).padStart(2, "0");
@@ -1446,7 +1508,7 @@ function toggleFocusTimer() {
   if (timerIntervalId) {
     clearInterval(timerIntervalId);
     timerIntervalId = null;
-    renderTodayView();
+    renderSidebarDailyPractice();
     return;
   }
   if (timerSecondsLeft <= 0) timerSecondsLeft = timerInitialSeconds;
@@ -1458,10 +1520,31 @@ function toggleFocusTimer() {
       timerIntervalId = null;
       playChime("timer");
       showToast("⏰ Focus timer complete!");
-      renderTodayView();
+      renderSidebarDailyPractice();
     }
   }, 1000);
-  renderTodayView();
+  renderSidebarDailyPractice();
+}
+
+function renderWheelTabView() {
+  const el = document.getElementById("view-wheel");
+  if (!el) return;
+  if (!wheelSession) {
+    const lesson = getLessonForWeek("wheel_of_fifths");
+    const saved = state.gamification.lessonProgress?.wheel_of_fifths || null;
+    if (!lesson) return;
+    wheelSession = createLessonSession(lesson, null, saved);
+  }
+  renderLessonPlayer(el, wheelSession, state);
+}
+
+function renderExamTabView() {
+  const el = document.getElementById("view-exam");
+  if (!el) return;
+  if (!mockExamSession) {
+    mockExamSession = createMockExamSession(null, "exam");
+  }
+  renderMockExam(el, mockExamSession, state);
 }
 
 function getLabCallbacks() {
@@ -1498,7 +1581,9 @@ function renderApp() {
   if (activeTab === "today") renderTodayView();
   else if (activeTab === "plan") renderPlanView();
   else if (activeTab === "arcade") renderArcadeView();
+  else if (activeTab === "wheel") renderWheelTabView();
   else if (activeTab === "lab") renderLabTabView();
+  else if (activeTab === "exam") renderExamTabView();
   else if (activeTab === "status") renderStatusView();
 }
 
@@ -1566,6 +1651,37 @@ function handleActionClick(e) {
     renderTodayView();
     if (dailySession.puzzles?.[0]?.audio) playDailyAudio(dailySession.puzzles[0]);
     return;
+  }
+
+  if (activeTab === "wheel" && wheelSession) {
+    const wheelEl = document.getElementById("view-wheel");
+    const handled = handleLessonPlayerClick(e, {
+      session: wheelSession,
+      state,
+      containerEl: wheelEl,
+      onUpdateState: (nextState, opts = {}) => {
+        state = saveState(nextState);
+        updateChrome();
+        if (opts.render) renderWheelTabView();
+      },
+      onExitLesson: () => {
+        wheelSession = null;
+        switchTab("today");
+      },
+      onToast: showToast,
+    });
+    if (handled) return;
+  }
+
+  if (activeTab === "exam" && mockExamSession) {
+    const examEl = document.getElementById("view-exam");
+    const handled = handleMockExamClick(e.target, examEl, mockExamSession, state, {
+      onUpdateState: (nextState, opts = {}) => {
+        commitState(nextState, { render: opts.render !== false });
+      },
+      onToast: showToast,
+    });
+    if (handled) return;
   }
 
   if (activeTab === "lab" && activeLabSession) {
@@ -1664,7 +1780,7 @@ function handleActionClick(e) {
     }
     timerInitialSeconds = Number(timerSetBtn.dataset.timerSet);
     timerSecondsLeft = timerInitialSeconds;
-    renderTodayView();
+    renderSidebarDailyPractice();
     return;
   }
   if (e.target.id === "timer-toggle-btn") {
@@ -1677,7 +1793,7 @@ function handleActionClick(e) {
       timerIntervalId = null;
     }
     timerSecondsLeft = timerInitialSeconds;
-    renderTodayView();
+    renderSidebarDailyPractice();
     return;
   }
 
@@ -1816,9 +1932,12 @@ function handleActionClick(e) {
       const fresh = createDefaultState(getNextMondayISO());
       cleanupArcadeTimers();
       cleanupLabTimers();
+      cleanupMockExamTimers();
       quizSession = null;
       arcadeSession = null;
       activeLabSession = null;
+      wheelSession = null;
+      mockExamSession = null;
       activeWeekId = null;
       closeModal();
       commitState(fresh, { immediate: true });
@@ -1891,6 +2010,11 @@ function handleActionClick(e) {
 }
 
 function handleInputChange(e) {
+  if (activeTab === "exam" && mockExamSession) {
+    const examEl = document.getElementById("view-exam");
+    const handled = handleMockExamChange(e.target, examEl, mockExamSession, state);
+    if (handled) return;
+  }
   if (activeTab === "lab" && activeLabSession) {
     const labEl = document.getElementById("view-lab");
     const handled = handleLabChange(e.target, labEl, activeLabSession, state);
