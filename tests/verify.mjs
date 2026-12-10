@@ -21,8 +21,19 @@ import {
   recordArcadeResult,
   recordDailyTacticsResult,
   recordLabResult,
+  recordMockExamResult,
   getEloTitle,
 } from "../js/planner.js";
+import {
+  EXAM_SECTIONS,
+  MOCK_EXAMS,
+  gradeMockExam,
+} from "../js/mockExamData.js";
+import {
+  renderInteractiveStaffSVG,
+  createMockExamSession,
+  submitMockExamSession,
+} from "../js/mockExamRunner.js";
 import {
   generateDailyTactics,
   createDailySession,
@@ -89,6 +100,8 @@ async function testSyntax() {
     "js/labScaleStepper.js",
     "js/labSoundtrack.js",
     "js/labTimeMachine.js",
+    "js/mockExamData.js",
+    "js/mockExamRunner.js",
     "js/musicLab.js",
     "js/earGamesData.js",
     "js/arcadeGames.js",
@@ -280,6 +293,7 @@ async function testAppViewsSmoke() {
   appMod.switchTab("lab");
   const labHtml = elements.get("view-lab").innerHTML;
   assert.ok(labHtml.includes("Music Lab"), "Music Lab view failed to render");
+  assert.ok(labHtml.includes("RCM Level 6 Online Mock Exams"), "Mock Exams banner missing in Lab");
   assert.ok(labHtml.includes("Rhythm Doctor"), "Lab modules missing");
 
   appMod.switchTab("plan");
@@ -649,6 +663,78 @@ async function testDailyTacticsAndElo() {
   console.log("✓ Theory Rating (Elo), Daily 3-Puzzle Tactics & All 4 Music Labs passed");
 }
 
+async function testMockExams() {
+  assert.equal(MOCK_EXAMS.length, 3);
+  const expectedTotals = { mini_25: 25, full_a_100: 100, full_b_100: 100 };
+
+  for (const exam of MOCK_EXAMS) {
+    const sum = exam.questions.reduce((s, q) => s + q.marks, 0);
+    assert.equal(sum, expectedTotals[exam.id], `${exam.id} total marks mismatch: ${sum}`);
+    assert.equal(sum, exam.totalMarks);
+
+    const sections = new Set(exam.questions.map((q) => q.section));
+    for (const sec of EXAM_SECTIONS) {
+      assert.ok(sections.has(sec.id), `${exam.id} missing section ${sec.id}`);
+    }
+
+    const types = new Set(exam.questions.map((q) => q.type));
+    assert.ok(types.has("mcq") && types.has("dropdown") && types.has("matching") && types.has("staff_place"));
+
+    // Build all-correct answers map & verify 100% score
+    const perfectAnswers = {};
+    for (const q of exam.questions) {
+      if (q.type === "mcq") perfectAnswers[q.id] = q.answerIndex;
+      else if (q.type === "dropdown") {
+        perfectAnswers[q.id] = Object.fromEntries(q.parts.map((p, idx) => [idx, p.answer]));
+      } else if (q.type === "matching") {
+        perfectAnswers[q.id] = Object.fromEntries(q.pairs.map((p, idx) => [idx, p.right]));
+      } else if (q.type === "staff_place") {
+        perfectAnswers[q.id] = q.expectedNotes;
+      }
+    }
+    const perfectGrade = gradeMockExam(exam, perfectAnswers);
+    assert.equal(perfectGrade.earned, exam.totalMarks, `${exam.id} perfect grading failed`);
+    assert.equal(perfectGrade.pct, 100);
+    assert.equal(perfectGrade.standing, "First Class Honours with Distinction");
+
+    // Empty answers must yield 0%
+    const emptyGrade = gradeMockExam(exam, {});
+    assert.equal(emptyGrade.earned, 0);
+    assert.equal(emptyGrade.pct, 0);
+  }
+
+  // Verify wrong enharmonic spelling is rejected on staff_place (e.g., A#4 instead of Bb4 on fb_11)
+  const fullB = MOCK_EXAMS.find((e) => e.id === "full_b_100");
+  const badStaffGrade = gradeMockExam(fullB, {
+    fb_11: [{ letter: "A", octave: 4, accidental: "#" }],
+  });
+  const fb11Res = badStaffGrade.questionResults.find((r) => r.id === "fb_11");
+  assert.equal(fb11Res.correct, false, "Enharmonic A#4 must not match expected Bb4");
+
+  const staffSvg = renderInteractiveStaffSVG({
+    clef: "treble",
+    givenNotes: [{ letter: "C", octave: 4, accidental: "" }],
+    placedNotes: [{ letter: "A", octave: 4, accidental: "" }],
+  });
+  assert.ok(staffSvg.startsWith("<svg") && staffSvg.includes("data-staff-step"));
+
+  const st = createDefaultState("2026-12-07");
+  const mockSess = createMockExamSession("mini_25", "exam");
+  mockSess.answers = Object.fromEntries(
+    MOCK_EXAMS[0].questions.map((q) => {
+      if (q.type === "mcq") return [q.id, q.answerIndex];
+      if (q.type === "dropdown") return [q.id, Object.fromEntries(q.parts.map((p, idx) => [idx, p.answer]))];
+      if (q.type === "matching") return [q.id, Object.fromEntries(q.pairs.map((p, idx) => [idx, p.right]))];
+      return [q.id, q.expectedNotes];
+    })
+  );
+  const subRes = submitMockExamSession(mockSess, st, "2026-12-09");
+  assert.equal(mockSess.result.pct, 100);
+  assert.ok(subRes.nextState.gamification.badges.includes("mock_honours"), "Expected mock_honours badge");
+
+  console.log("✓ RCM L6 Online Mock Exams (Mini 25m, Full A & B 100m, interactive staff & honours badge) passed");
+}
+
 async function main() {
   await testSyntax();
   testDefaultState();
@@ -660,6 +746,7 @@ async function main() {
   testNotationSVG();
   await testNewArcadeGames();
   await testDailyTacticsAndElo();
+  await testMockExams();
   await testLiveServer();
   console.log("\nALL TESTS PASSED!");
 }

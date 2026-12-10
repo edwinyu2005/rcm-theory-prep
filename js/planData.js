@@ -26,6 +26,7 @@ export const BADGE_DEFS = [
   { id: "rhythm_doctor", name: "Rhythm Surgeon", icon: "🩺", desc: "Score 80%+ in Rhythm Doctor." },
   { id: "scale_climber", name: "Scale Master", icon: "🪜", desc: "Build 4+ scales in Scale Stepper." },
   { id: "time_traveler", name: "Time Traveler", icon: "🕵️", desc: "Score 80%+ in Baroque vs. Classical Time Machine." },
+  { id: "mock_honours", name: "First Class Honours", icon: "🎓", desc: "Score 80%+ on an RCM Level 6 Online Mock Exam." },
   { id: "exam_ready", name: "Level 6 Exam Ready", icon: "🏆", desc: "Complete all 3 paper practice exams in Month 6." },
 ];
 
@@ -848,6 +849,7 @@ export function createDefaultState(startDateISO = getNextMondayISO()) {
       quizStats: {},
       arcadeStats: {},
       labStats: {},
+      mockExamHistory: [],
       mistakeVault: [],
       vaultClearedCount: 0,
       audioPlayedCount: 0,

@@ -1769,6 +1769,128 @@ button, input, select {
   letter-spacing: 0.06em;
 }
 
+.exam-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.exam-nav-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exam-nav-btn {
+  min-width: 40px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 2px solid var(--card-border);
+  background: var(--card-soft);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.exam-nav-btn.is-answered {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-ink);
+}
+
+.exam-nav-btn.is-flagged {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.exam-nav-btn.is-current {
+  background: var(--sidebar-bg);
+  border-color: var(--sidebar-bg);
+  color: #ffffff;
+}
+
+.option-btn.is-picked {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
+.interactive-staff-svg {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  touch-action: manipulation;
+}
+
+.staff-hit-band {
+  cursor: pointer;
+}
+
+.staff-hit-band:hover {
+  fill: rgba(129, 182, 76, 0.22);
+}
+
+.accidental-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dropdown-grid,
+.matching-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.matching-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card-soft);
+  border: 1.5px solid var(--card-border);
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .matching-row {
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+}
+
+.exam-certificate {
+  text-align: center;
+  padding: 30px 20px;
+  border: 2px solid var(--green);
+}
+
+.review-item {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--card-border);
+  background: var(--card-soft);
+}
+
+.review-item.is-ok {
+  border-color: #86efac;
+  background: var(--green-soft);
+}
+
+.review-item.is-bad {
+  border-color: #fca5a5;
+  background: var(--red-soft);
+}
+
 @media print {
   .no-print { display: none !important; }
   .workspace { padding: 0; }

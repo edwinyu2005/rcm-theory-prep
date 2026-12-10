@@ -54,6 +54,9 @@ function normalizeState(raw) {
       dailyBestScore: raw.gamification.dailyBestScore || 0,
       arcadeStats: raw.gamification.arcadeStats || {},
       labStats: raw.gamification.labStats || {},
+      mockExamHistory: Array.isArray(raw.gamification.mockExamHistory)
+        ? raw.gamification.mockExamHistory
+        : [],
       lessonProgress: raw.gamification.lessonProgress || {},
     },
   };

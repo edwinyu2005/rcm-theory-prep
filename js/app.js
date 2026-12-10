@@ -29,6 +29,8 @@ import {
   createLabSession,
   renderLabView,
   handleLabClick,
+  handleLabChange,
+  cleanupLabTimers,
 } from "./musicLab.js";
 import {
   unlockAudio,
@@ -189,6 +191,7 @@ function switchTab(tabName) {
     arcadeSession = null;
   }
   if (tabName !== "lab") {
+    cleanupLabTimers();
     activeLabSession = null;
   }
   document.querySelectorAll(".nav-item, .dock-btn").forEach((btn) => {
@@ -223,7 +226,9 @@ function startWeekLesson(weekId, returnTab = null) {
     return;
   }
   cleanupArcadeTimers();
+  cleanupLabTimers();
   arcadeSession = null;
+  activeLabSession = null;
   lessonReturnTab = returnTab || (activeTab === "arcade" ? "arcade" : "plan");
   const weekIdx = state.weeks.findIndex((w) => w.id === weekId);
   const weekNumber = weekIdx >= 0 ? state.weeks[weekIdx].weekNumber : null;
@@ -1194,6 +1199,31 @@ function renderStatusView() {
     </div>
 
     <div class="card">
+      <div class="card-head" style="margin-bottom:10px;">
+        <h2 class="h2">📝 RCM L6 Online Mock Exams</h2>
+        <button type="button" class="link-btn" data-tab="lab">Open Mock Exams →</button>
+      </div>
+      ${
+        (state.gamification.mockExamHistory || []).length > 0
+          ? `<div style="display:flex; flex-direction:column; gap:8px;">
+              ${[...state.gamification.mockExamHistory]
+                .reverse()
+                .slice(0, 4)
+                .map(
+                  (m) => `
+                    <div class="card-soft" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span><strong>${escapeHtml(m.title)}</strong> <span class="muted" style="font-size:0.82rem;">(${escapeHtml(m.dateISO || "")})</span></span>
+                      <span><span class="pill ${m.pct >= 80 ? "pill-done" : "pill-planned"}">${m.earned}/${m.total} (${m.pct}%)</span> <span class="muted" style="font-size:0.82rem; font-weight:800;">${escapeHtml(m.standing)}</span></span>
+                    </div>
+                  `
+                )
+                .join("")}
+            </div>`
+          : `<div class="muted">No mock exams completed yet — try the 15-min Mini Mock inside the <strong>🧪 Lab</strong> tab!</div>`
+      }
+    </div>
+
+    <div class="card">
       <h2 class="h2" style="margin-bottom:12px;">Monthly Theory Progress</h2>
       <div style="display:flex; flex-direction:column; gap:10px;">
         ${pace.phaseProgress
@@ -1785,8 +1815,10 @@ function handleActionClick(e) {
     if (window.confirm("Reset all checkboxes, XP, and custom dates back to a fresh 24-week plan?")) {
       const fresh = createDefaultState(getNextMondayISO());
       cleanupArcadeTimers();
+      cleanupLabTimers();
       quizSession = null;
       arcadeSession = null;
+      activeLabSession = null;
       activeWeekId = null;
       closeModal();
       commitState(fresh, { immediate: true });
@@ -1859,6 +1891,11 @@ function handleActionClick(e) {
 }
 
 function handleInputChange(e) {
+  if (activeTab === "lab" && activeLabSession) {
+    const labEl = document.getElementById("view-lab");
+    const handled = handleLabChange(e.target, labEl, activeLabSession, state);
+    if (handled) return;
+  }
   if (e.target.id === "plan-start-date" && e.target.value) {
     const next = JSON.parse(JSON.stringify(state));
     next.settings.startDate = e.target.value;

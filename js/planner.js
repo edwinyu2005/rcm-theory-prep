@@ -230,6 +230,9 @@ export function evaluateBadges(state) {
   if ((labStats.rhythm_doctor?.bestPct || 0) >= 80) earned.add("rhythm_doctor");
   if ((labStats.scale_stepper?.bestScore || 0) >= 4) earned.add("scale_climber");
   if ((labStats.time_machine?.bestPct || 0) >= 80) earned.add("time_traveler");
+  if ((next.gamification.mockExamHistory || []).some((m) => (m.pct || 0) >= 80)) {
+    earned.add("mock_honours");
+  }
 
   const newlyUnlocked = BADGE_DEFS.filter(
     (b) => earned.has(b.id) && !(state.gamification.badges || []).includes(b.id)
@@ -668,5 +671,52 @@ export function recordLabResult(
     newlyUnlocked: eloRes.newlyUnlocked,
     xpEarned: Math.max(0, xpEarned),
     eloDelta: actualEloDelta,
+  };
+}
+
+export function getRcmStanding(pct = 0) {
+  if (pct >= 90) return "First Class Honours with Distinction";
+  if (pct >= 80) return "First Class Honours";
+  if (pct >= 70) return "Honours";
+  if (pct >= 60) return "Pass";
+  return "Keep Practicing";
+}
+
+export function recordMockExamResult(
+  state,
+  { examId, title, earned = 0, total = 100, pct = 0, sectionBreakdown = [], dateISO } = {}
+) {
+  const next = cloneState(state);
+  const standing = getRcmStanding(pct);
+  const history = Array.isArray(next.gamification.mockExamHistory)
+    ? next.gamification.mockExamHistory
+    : [];
+
+  next.gamification.mockExamHistory = [
+    ...history,
+    {
+      examId,
+      title,
+      earned,
+      total,
+      pct,
+      standing,
+      sectionBreakdown,
+      dateISO: dateISO || new Date().toISOString().slice(0, 10),
+      completedAt: new Date().toISOString(),
+    },
+  ].slice(-20);
+
+  const xpEarned = Math.round(pct * 0.8) + (total >= 100 ? 30 : 10);
+  const eloDelta = pct >= 80 ? 20 : pct >= 60 ? 10 : 4;
+  next.gamification.xp = (next.gamification.xp || 0) + xpEarned;
+
+  const eloRes = applyEloDelta(next, eloDelta);
+  return {
+    state: eloRes.state,
+    newlyUnlocked: eloRes.newlyUnlocked,
+    xpEarned,
+    eloDelta,
+    standing,
   };
 }

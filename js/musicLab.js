@@ -21,6 +21,18 @@ import {
   handleTimeMachineClick,
   playTimeMachineClip,
 } from "./labTimeMachine.js";
+import {
+  createMockExamSession,
+  renderMockExam,
+  handleMockExamClick,
+  handleMockExamChange,
+  cleanupMockExamTimers,
+} from "./mockExamRunner.js";
+
+export function cleanupLabTimers() {
+  clearSoundtrackTimers();
+  cleanupMockExamTimers();
+}
 
 export const LAB_MODULES = [
   {
@@ -82,6 +94,9 @@ export function createLabSession(labId) {
     }
     return s;
   }
+  if (labId === "mock_exam") {
+    return createMockExamSession(null, "exam");
+  }
   const meta = LAB_MODULES.find((m) => m.id === labId) || LAB_MODULES[0];
   return {
     labId: meta.id,
@@ -95,7 +110,20 @@ export function renderLabView(containerEl, activeLabSession, state) {
 
   if (!activeLabSession) {
     const labStats = state.gamification.labStats || {};
+    const mockHist = state.gamification.mockExamHistory || [];
+    const bestMock = mockHist.reduce((best, item) => Math.max(best, item.pct || 0), 0);
     containerEl.innerHTML = `
+      <div class="special-banner">
+        <div>
+          <div class="kicker">Official Digital Exam Simulator · 25 or 100 Marks</div>
+          <div class="h2" style="margin-top:2px;">📝 RCM Level 6 Online Mock Exams</div>
+          <div class="muted" style="margin-top:2px;">15-min Mini Mock (25m) &amp; two 60-min Full Exams (100m) with click-to-place interactive staff, dropdowns &amp; section score breakdown!${
+            mockHist.length > 0 ? ` · <strong>Best: ${bestMock}%</strong>` : ""
+          }</div>
+        </div>
+        <button type="button" class="btn-chess-green" data-start-lab="mock_exam">Open Mock Exams →</button>
+      </div>
+
       <div class="card">
         <div class="card-head">
           <div>
@@ -153,6 +181,10 @@ export function renderLabView(containerEl, activeLabSession, state) {
     renderTimeMachine(containerEl, activeLabSession);
     return;
   }
+  if (activeLabSession.labId === "mock_exam") {
+    renderMockExam(containerEl, activeLabSession, state);
+    return;
+  }
 
   containerEl.innerHTML = `
     <div class="card" style="text-align:center; padding:32px 20px;">
@@ -167,7 +199,7 @@ export function renderLabView(containerEl, activeLabSession, state) {
 export function handleLabClick(target, containerEl, session, state, callbacks = {}) {
   if (!target || !session) return false;
   if (target.id === "lab-exit-btn") {
-    clearSoundtrackTimers();
+    cleanupLabTimers();
     callbacks.onExit?.();
     return true;
   }
@@ -182,6 +214,17 @@ export function handleLabClick(target, containerEl, session, state, callbacks = 
   }
   if (session.labId === "time_machine") {
     return handleTimeMachineClick(target, containerEl, session, state, callbacks);
+  }
+  if (session.labId === "mock_exam") {
+    return handleMockExamClick(target, containerEl, session, state, callbacks);
+  }
+  return false;
+}
+
+export function handleLabChange(target, containerEl, session, state) {
+  if (!target || !session) return false;
+  if (session.labId === "mock_exam") {
+    return handleMockExamChange(target, containerEl, session, state);
   }
   return false;
 }
